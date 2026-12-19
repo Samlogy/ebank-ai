@@ -1,0 +1,24 @@
+# Secrets
+.env
+*.pem
+*.key
+
+# Java
+backend/target/
+*.class
+.mvn/wrapper/maven-wrapper.jar
+
+# Node / Angular
+web/node_modules/
+web/dist/
+web/.angular/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+
+# Claude Code (réglages personnels)
+.claude/settings.local.json

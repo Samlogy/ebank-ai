@@ -1,0 +1,138 @@
+# Environnement local NovaBank — n'active que les profils nécessaires (12 Go de RAM !)
+#   docker compose --profile core up -d                    # postgres, redis, keycloak, mailpit (~1,5 Go)
+#   docker compose --profile core --profile obs up -d      # + Grafana LGTM (~1 Go)
+#   profils phase 2+ : storage, events, rtc
+name: ebank
+
+services:
+
+  # ---------- core ----------
+  postgres:
+    image: pgvector/pgvector:pg17
+    profiles: ["core"]
+    environment:
+      POSTGRES_DB: ebank
+      POSTGRES_USER: ebank
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ebank}
+    ports: ["5432:5432"]
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ebank -d ebank"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits: { memory: 512m }
+
+  redis:
+    image: redis:8-alpine
+    profiles: ["core"]
+    # noeviction : sessions et clés d'idempotence ne doivent pas être évincées silencieusement
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction", "--appendonly", "yes"]
+    ports: ["6379:6379"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+    deploy:
+      resources:
+        limits: { memory: 192m }
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:${KEYCLOAK_VERSION:-26.4}
+    profiles: ["core"]
+    command: ["start-dev", "--import-realm", "--http-port=8180"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: localhost
+      JAVA_OPTS_KC_HEAP: "-XX:MaxRAMPercentage=70"
+    ports: ["8180:8180"]
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { memory: 768m }
+
+  mailpit:
+    image: axllent/mailpit:latest
+    profiles: ["core"]
+    ports:
+      - "8025:8025"   # UI web : http://localhost:8025
+      - "1025:1025"   # SMTP
+    deploy:
+      resources:
+        limits: { memory: 64m }
+
+  # ---------- obs ----------
+  lgtm:
+    image: grafana/otel-lgtm:latest
+    profiles: ["obs"]
+    ports:
+      - "3000:3000"   # Grafana (admin/admin)
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+    volumes: [lgtm-data:/data]
+    deploy:
+      resources:
+        limits: { memory: 1g }
+
+  # ---------- storage (SPEC-017) ----------
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    profiles: ["storage"]
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333"]
+    ports: ["8333:8333"]
+    volumes: [s3-data:/data]
+    deploy:
+      resources:
+        limits: { memory: 256m }
+
+  # ---------- events (phase 2) ----------
+  redpanda:
+    image: redpandadata/redpanda:latest
+    profiles: ["events"]
+    command:
+      - redpanda
+      - start
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+      - --mode=dev-container
+      - --smp=1
+      - --memory=768M
+    ports: ["19092:19092"]
+    volumes: [redpanda-data:/var/lib/redpanda/data]
+    deploy:
+      resources:
+        limits: { memory: 1g }
+
+  # ---------- rtc (phase 2 : appels audio/vidéo) ----------
+  livekit:
+    image: livekit/livekit-server:latest
+    profiles: ["rtc"]
+    command: ["--dev", "--bind", "0.0.0.0"]   # clés de dev : devkey / secret
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+    deploy:
+      resources:
+        limits: { memory: 256m }
+
+volumes:
+  pg-data:
+  redis-data:
+  lgtm-data:
+  s3-data:
+  redpanda-data:

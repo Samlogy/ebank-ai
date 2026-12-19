@@ -1,0 +1,111 @@
+# SPEC-003 — Comptes et pockets
+
+| Champ | Valeur |
+|---|---|
+| Statut | Ready |
+| Module(s) | `accounts` (+ interface `ledger.api.LedgerQueries` en lecture) |
+| Phase / semaine | Phase 1 / S1–S2 |
+| Implémenté par | Claude (l'implémentation réelle du ledger est 🧠 humaine, SPEC-004) |
+| Dépend de | SPEC-002 |
+| ADR liés | 0002 |
+
+## 1. Contexte et objectif
+Un client possède un ou plusieurs **comptes** (courant, épargne). Un compte peut contenir des **pockets** :
+des sous-comptes pour mettre de l'argent de côté (« Vacances », « Impôts »).
+Chaque compte et chaque pocket correspond à un **compte du ledger** : le solde n'est **jamais stocké ici**,
+il est demandé au module `ledger`.
+
+## 2. User stories
+- En tant que **client**, je veux voir tous mes comptes avec leur solde.
+- En tant que **client**, je veux voir le détail d'un compte (IBAN, BIC, RIB, solde, pockets).
+- En tant que **client**, je veux renommer un compte ou une pocket.
+- En tant que **client**, je veux créer et clôturer des pockets.
+- En tant que **nouveau client**, je veux qu'un compte courant soit ouvert automatiquement.
+
+## 3. Critères d'acceptation
+- [ ] **AC-1** — Given l'événement `CustomerRegistered`, When il est consommé, Then un compte `CHECKING` en `EUR` est ouvert avec un IBAN français **valide (clé mod 97)**, et `AccountOpened` est publié.
+- [ ] **AC-2** — Given un client, When `POST /api/v1/accounts` `{ type: SAVINGS }`, Then un compte épargne est ouvert (max 1 `CHECKING` + 3 `SAVINGS` par client, sinon `409 ACCOUNT_LIMIT_REACHED`).
+- [ ] **AC-3** — Given un client, When `GET /api/v1/accounts`, Then il reçoit uniquement **ses** comptes, chacun avec `availableBalance` = solde ledger du compte principal + somme des pockets (`totalBalance`) et `mainBalance`.
+- [ ] **AC-4** — Given le compte d'un autre client, When `GET /api/v1/accounts/{id}`, Then `404` (et non `403`, pour ne pas révéler l'existence).
+- [ ] **AC-5** — Given un compte, When `GET /api/v1/accounts/{id}`, Then la réponse contient IBAN masqué par défaut, BIC, pockets ; `GET /api/v1/accounts/{id}/rib` renvoie le RIB complet (IBAN en clair, titulaire, BIC, banque) et publie `RibViewed` (audit).
+- [ ] **AC-6** — Given un compte `ACTIVE`, When `POST /api/v1/accounts/{id}/pockets` `{ name, goalAmount? }`, Then une pocket est créée (max 10 par compte, nom unique dans le compte).
+- [ ] **AC-7** — Given une pocket avec un solde > 0, When `POST …/pockets/{pocketId}/close`, Then `409 POCKET_NOT_EMPTY`.
+- [ ] **AC-8** — Given une pocket vide, When on la clôture, Then statut `CLOSED` (jamais supprimée), elle n'apparaît plus dans la liste par défaut.
+- [ ] **AC-9** — Given `PATCH /api/v1/accounts/{id}` `{ label }`, Then seul le libellé change ; IBAN, type et devise sont immuables.
+- [ ] **AC-10** — Web : page `/accounts` (liste avec soldes), page `/accounts/:id` (détail, pockets, bouton « Copier le RIB », création/clôture de pocket).
+
+## 4. Contrat API
+```yaml
+paths:
+  /api/v1/accounts:
+    get:  { summary: Mes comptes }
+    post: { summary: Ouvrir un compte, requestBody: { content: { application/json: { schema: { properties: { type: { enum: [SAVINGS] } } } } } } }
+  /api/v1/accounts/{accountId}:
+    get:   { summary: Détail du compte }
+    patch: { summary: Renommer (label uniquement) }
+  /api/v1/accounts/{accountId}/rib:
+    get: { summary: RIB complet (audité) }
+  /api/v1/accounts/{accountId}/pockets:
+    post: { summary: Créer une pocket }
+  /api/v1/accounts/{accountId}/pockets/{pocketId}:
+    patch: { summary: Renommer / changer l'objectif }
+  /api/v1/accounts/{accountId}/pockets/{pocketId}/close:
+    post: { summary: Clôturer une pocket vide }
+components:
+  schemas:
+    Account:
+      properties:
+        id:               { type: string, format: uuid }
+        type:             { enum: [CHECKING, SAVINGS] }
+        label:            { type: string }
+        ibanMasked:       { type: string, example: "FR76 **** **** **** **** ***1 234" }
+        bic:              { type: string }
+        currency:         { type: string, example: EUR }
+        status:           { enum: [ACTIVE, FROZEN, CLOSED] }
+        mainBalance:      { $ref: "#/components/schemas/Money" }
+        totalBalance:     { $ref: "#/components/schemas/Money" }
+        pockets:          { type: array, items: { $ref: "#/components/schemas/Pocket" } }
+    Pocket:
+      properties:
+        id:         { type: string, format: uuid }
+        name:       { type: string, maxLength: 40 }
+        balance:    { $ref: "#/components/schemas/Money" }
+        goalAmount: { $ref: "#/components/schemas/Money" }
+        status:     { enum: [ACTIVE, CLOSED] }
+    Money:
+      properties:
+        amount:   { type: string, example: "1250.00", description: "chaîne pour éviter les erreurs de flottants côté JS" }
+        currency: { type: string }
+```
+
+## 5. Modèle de données
+Schéma `accounts` :
+- `account(id, customer_id, type, label, iban UNIQUE, bic, currency, status, ledger_account_id UNIQUE, opened_at, version)`
+- `pocket(id, account_id FK, name, goal_amount, goal_currency, status, ledger_account_id UNIQUE, created_at, version)` + `UNIQUE(account_id, name) WHERE status='ACTIVE'`
+
+## 6. Événements
+| Événement | Publié quand | Consommateurs |
+|---|---|---|
+| `AccountOpened` | ouverture | `ledger` (crée le compte ledger), `audit` |
+| `PocketCreated` / `PocketClosed` | | `ledger`, `audit` |
+| `RibViewed` | consultation RIB complet | `audit` |
+
+## 7. Règles métier et cas limites
+- **IBAN** : format FR (`FR` + 2 chiffres de clé + code banque 5 + guichet 5 + compte 11 + clé RIB 2). Générer un numéro de compte séquentiel, calculer la clé RIB **et** la clé IBAN (ISO 7064 mod 97-10). Tests avec IBAN connus.
+- BIC fictif fixe : `NOVAFRPPXXX`.
+- **Interface temporaire avec le ledger** : définir `ledger.api.LedgerQueries` (`Money balanceOf(UUID ledgerAccountId)`, `Map<UUID, Money> balancesOf(Set<UUID>)`) et une implémentation **bouchon** qui renvoie 0 — elle sera remplacée par l'implémentation humaine en SPEC-004. Ajouter `ledger.api.LedgerCommands.openLedgerAccount(...)` de la même façon.
+- `GET /accounts` : un seul appel groupé `balancesOf` (pas de N+1).
+
+## 8. Exigences non fonctionnelles
+- Propriété : toute requête vérifie `account.customerId == currentCustomer.id`.
+- IBAN complet jamais loggé.
+
+## 9. UI
+Liste en cartes (type, libellé, solde total), détail avec pockets en barres de progression vers l'objectif.
+Montants formatés avec `Intl.NumberFormat('fr-FR', { style: 'currency' })`, jamais de calcul en `number` côté front.
+
+## 10. Hors périmètre
+Mouvements d'argent entre pockets (SPEC-004), clôture de compte, comptes joints, multi-devises.
+
+## 11. Notes pour l'implémentation
+Le calcul IBAN est un excellent sujet de tests paramétrés (`@ParameterizedTest` + `@CsvSource`).

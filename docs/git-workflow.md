@@ -1,0 +1,42 @@
+# Workflow Git
+
+## Branches
+
+```
+main                           version la plus avancée, README portfolio
+develop                        intégration (cible de toutes les PR)
+feature/SPEC-XXX-<slug>        une spec = une branche = une PR (créée par Claude)
+fix/<slug>                     correctifs
+
+arch/01-modular-monolith       figée en fin de phase 1 (+ tag v1.0)
+arch/02-microservices-events   créée DEPUIS arch/01, figée en fin de phase 2 (v2.0)
+arch/03-serverless             créée DEPUIS arch/02 (v3.0)
+```
+
+### Règles
+- Les branches `arch/*` sont des **instantanés en lecture seule** : on ne les modifie plus une fois figées.
+  Tout le travail se fait dans `develop`.
+- Fin de phase : `develop` → `main` (PR), puis `git branch arch/0N-… main && git tag v N.0`.
+- Protéger `main`, `develop` et `arch/*` dans GitHub : PR obligatoire, CI verte obligatoire, pas de force-push.
+
+## Cycle d'une spec
+
+```
+1. /write-spec SPEC-XXX <sujet>     → Claude rédige (Draft), je relis → Ready
+2. /implement-spec SPEC-XXX         → branche, tests, code, PR vers develop
+3. Je relis la PR (spec-reviewer + moi). Commentaires → Claude corrige
+4. Je merge (squash) → spec en Done
+```
+
+## Commits — Conventional Commits
+```
+feat(accounts): create pocket (SPEC-003)
+fix(payments): reject zero amount (SPEC-004)
+test(ledger): concurrent debits never overdraw
+docs(adr): 0005 pessimistic locking
+chore(ci): cache maven
+```
+
+## Règle d'apprentissage
+Avant de merger une PR de Claude, je dois pouvoir **expliquer chaque fichier modifié**.
+Si je ne peux pas, je demande à Claude de m'expliquer, ou je réécris la partie.

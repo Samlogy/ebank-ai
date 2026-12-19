@@ -1,0 +1,110 @@
+# SPEC-004 — Ledger en double entrée et virements internes
+
+| Champ | Valeur |
+|---|---|
+| Statut | Ready |
+| Module(s) | `ledger`, `payments` |
+| Phase / semaine | Phase 1 / S2 |
+| Implémenté par | **🧠 Humain** (domaine + use cases). Claude : migrations, controllers, tests, UI, revue |
+| Dépend de | SPEC-003 |
+| ADR liés | 0002 |
+
+> C'est le cœur bancaire. Écris toi-même `ledger/domain`, `ledger/application` et `payments/application`.
+> Demande à Claude d'écrire **d'abord les tests** à partir des critères ci-dessous, puis implémente jusqu'à ce qu'ils passent.
+
+## 1. Contexte et objectif
+Tout mouvement d'argent est une **écriture comptable** (`JournalEntry`) composée d'au moins deux **postings**
+dont la somme est **zéro**. Le solde d'un compte = somme de ses postings. Un virement est un **ordre de paiement**
+avec un cycle de vie, qui produit une écriture quand il est exécuté.
+
+## 2. User stories
+- En tant que **client**, je veux virer de l'argent vers un autre compte NovaBank (le mien ou celui d'un tiers via son IBAN).
+- En tant que **client**, je veux déplacer de l'argent entre mon compte et mes pockets.
+- En tant que **client**, je veux qu'un double-clic ne débite jamais deux fois.
+
+## 3. Critères d'acceptation
+
+### Ledger
+- [ ] **AC-1** — Given une écriture dont la somme des postings ≠ 0, When on la passe, Then exception de domaine, rien n'est persisté.
+- [ ] **AC-2** — Given un compte, When on demande son solde, Then il est égal à la somme de ses postings (vérifié par un test qui compare la projection `ledger_balance` au recalcul complet).
+- [ ] **AC-3** — Given une écriture passée, Then aucune opération ne peut la modifier ni la supprimer (pas de méthode, et `REVOKE UPDATE, DELETE` sur la table en migration).
+- [ ] **AC-4** — Given une écriture à annuler, When on l'extourne, Then une **nouvelle** écriture inverse liée (`reversal_of`) est créée.
+
+### Virements
+- [ ] **AC-5** — Given un solde de 100 €, When `POST /api/v1/transfers` de 30 € vers un compte NovaBank valide, Then statut `EXECUTED`, solde source 70 €, solde cible +30 €, une seule écriture à 2 postings, événement `TransferExecuted`.
+- [ ] **AC-6** — Given la même `Idempotency-Key` et le même corps, When la requête est rejouée, Then la **même réponse** est renvoyée, sans nouveau débit. Même clé avec un corps différent → `422 IDEMPOTENCY_KEY_REUSED`.
+- [ ] **AC-7** — Given un solde de 100 €, When **50 virements concurrents de 10 €** sont envoyés, Then exactement 10 sont `EXECUTED`, 40 `REJECTED (INSUFFICIENT_FUNDS)`, et le solde final est 0 € — jamais négatif.
+- [ ] **AC-8** — Given un montant ≤ 0, plus de 2 décimales, ou une devise ≠ EUR, Then `400`.
+- [ ] **AC-9** — Given un virement qui dépasse le plafond journalier (2 000 € par défaut), Then `422 DAILY_LIMIT_EXCEEDED`.
+- [ ] **AC-10** — Given un virement **> 500 €**, When la session n'a pas été authentifiée avec OTP (`acr` insuffisant), Then statut `PENDING_SCA` et réponse `401` avec `WWW-Authenticate` indiquant le step-up ; après ré-authentification OTP, `POST /api/v1/transfers/{id}/confirm` l'exécute.
+- [ ] **AC-11** — Given un virement compte → pocket (ou inverse) du même client, Then il passe par le même mécanisme (écriture ledger), sans SCA ni plafond.
+- [ ] **AC-12** — Given un compte source `FROZEN` ou `CLOSED`, Then `422 ACCOUNT_NOT_ACTIVE`.
+- [ ] **AC-13** — Given un IBAN cible inexistant chez NovaBank, Then `422 BENEFICIARY_NOT_FOUND` (les virements externes viendront plus tard).
+- [ ] **AC-14** — Web : formulaire de virement (compte source, IBAN ou pocket cible, montant, libellé), écran de confirmation récapitulatif, gestion du step-up, génération de l'`Idempotency-Key` **une fois par formulaire** (pas par clic).
+
+## 4. Contrat API
+```yaml
+paths:
+  /api/v1/transfers:
+    post:
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              required: [sourceAccountId, target, amount]
+              properties:
+                sourceAccountId: { type: string, format: uuid }
+                sourcePocketId:  { type: string, format: uuid }
+                target:
+                  oneOf:
+                    - { properties: { type: { const: IBAN },   iban: { type: string } } }
+                    - { properties: { type: { const: POCKET }, pocketId: { type: string, format: uuid } } }
+                    - { properties: { type: { const: OWN_ACCOUNT }, accountId: { type: string, format: uuid } } }
+                amount:   { $ref: "#/components/schemas/Money" }
+                label:    { type: string, maxLength: 140 }
+      responses:
+        "201": { description: Virement créé (EXECUTED, REJECTED ou PENDING_SCA) }
+        "401": { description: Step-up requis }
+  /api/v1/transfers/{transferId}:
+    get: { summary: Statut d'un virement }
+  /api/v1/transfers/{transferId}/confirm:
+    post: { summary: Confirmer après SCA }
+```
+
+## 5. Modèle de données
+Schéma `ledger` :
+- `ledger_account(id, owner_type[CUSTOMER_ACCOUNT|POCKET|BANK_INTERNAL], owner_id, currency, created_at)`
+- `journal_entry(id, type, reference_type, reference_id, description, reversal_of, occurred_at)` — **insert only**
+- `posting(id, journal_entry_id FK, ledger_account_id FK, amount NUMERIC(19,4) signé, currency)` — **insert only**
+- `ledger_balance(ledger_account_id PK, balance NUMERIC(19,4), version)` — projection mise à jour **dans la même transaction**
+
+Schéma `payments` :
+- `transfer(id, customer_id, source_ledger_account_id, target_ledger_account_id, amount, currency, label, status, rejection_code, journal_entry_id, created_at, executed_at, version)`
+- `idempotency_key(key, customer_id, request_hash, response_status, response_body JSONB, created_at)` — PK (`customer_id`, `key`), purge après 24 h
+
+## 6. Événements
+- `ledger` publie **`LedgerEntryPosted`** (`entryId`, `type`, `referenceType/Id`, `description`, `postings[]`, `metadata` ex. commerçant, `occurredAt`) pour **chaque** écriture → consommé par `transactions` (SPEC-005) et `audit`.
+- `payments` publie `TransferExecuted`, `TransferRejected`, `TransferPendingSca` → `notifications`, `audit`.
+- SPEC-010 ajoutera le statut `PENDING_CONFIRMATION` (virement préparé par l'IA) : garder la machine d'états extensible.
+
+## 7. Règles métier et cas limites
+- **Concurrence** : verrou pessimiste (`SELECT … FOR UPDATE`) sur les lignes `ledger_balance` concernées, **toujours dans le même ordre (tri par ID) pour éviter les deadlocks**. Alternative à étudier et documenter en ADR : verrouillage optimiste + retry.
+- Contrôle de solde sur la projection verrouillée, pas sur un cache.
+- Statuts : `CREATED → PENDING_SCA → EXECUTED | REJECTED | EXPIRED` (un `PENDING_SCA` expire après 10 min).
+- Plafond journalier : somme des virements `EXECUTED` sortants des dernières 24 h glissantes (hors mouvements vers ses propres pockets).
+
+## 8. Exigences non fonctionnelles
+- Test de concurrence AC-7 obligatoire dans la CI.
+- Toute écriture ledger est auditée.
+
+## 9. UI
+Parcours en 3 étapes : saisie → récapitulatif → résultat. Afficher clairement les erreurs métier.
+
+## 10. Hors périmètre
+Virements externes SEPA, virements programmés et récurrents, virement groupé (SPEC suivante), bénéficiaires enregistrés.
+
+## 11. Notes pour l'implémentation
+- Lis : *Accounting for Developers* (Modern Treasury), et le chapitre « Transactions » de *Designing Data-Intensive Applications*.
+- Écris un ADR sur ton choix de verrouillage avec les mesures du test de charge.
