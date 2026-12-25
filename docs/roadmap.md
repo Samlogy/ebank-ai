@@ -7,7 +7,7 @@ Respecter l'ordre : chaque spec dépend des précédentes (voir le champ « Dép
 
 | Sem. | Spec | Sujet | Qui | Statut |
 |---|---|---|---|---|
-| S1 | [SPEC-001](specs/SPEC-001-project-setup.md) | Setup : backend, web, BFF Keycloak, ArchUnit, CI | 🤖 | Ready |
+| S1 | [SPEC-001](specs/SPEC-001-project-setup.md) | Setup : backend, web, BFF Keycloak, ArchUnit, CI | 🤖 | In Review |
 | S1 | [SPEC-002](specs/SPEC-002-customer-profile.md) | Profil client, provisioning, audit minimal | 🤖 | Ready |
 | S1–2 | [SPEC-003](specs/SPEC-003-accounts-pockets.md) | Comptes, IBAN, pockets | 🤖 | Ready |
 | S2 | [SPEC-004](specs/SPEC-004-ledger-transfers.md) | **Ledger double entrée + virements internes + SCA** | 🧠 | Ready |

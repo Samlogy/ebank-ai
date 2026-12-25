@@ -27,7 +27,10 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest(properties = "management.opentelemetry.tracing.export.schedule-delay=100ms")
+@SpringBootTest(properties = {
+        "management.opentelemetry.tracing.export.schedule-delay=100ms",
+        // Le contexte reste en cache après l'arrêt du collecteur : l'export périodique échouerait.
+        "management.otlp.metrics.export.enabled=false"})
 @AutoConfigureMockMvc
 @AutoConfigureTracing
 @ActiveProfiles("obs")
@@ -52,11 +55,12 @@ class ObservabilityTest {
 
     @Test
     void AC10_shouldExportTraceForMeWithoutPersonalData() throws Exception {
-        mvc.perform(get("/api/v1/me").with(oidcLogin().idToken(token -> token.claim("email", "alice@example.test"))))
+        mvc.perform(get("/api/v1/me").with(oidcLogin().idToken(token -> token.subject("alice-id")
+                        .claim("preferred_username", "alice").claim("email", "alice@example.test"))))
                 .andExpect(status().isOk());
 
         String trace = awaitTraceContaining("/api/v1/me");
-        assertThat(trace).contains("ebank").doesNotContain("alice@example.test");
+        assertThat(trace).contains("ebank").doesNotContain("alice", "id-token");
     }
 
     private static String awaitTraceContaining(String text) throws InterruptedException {
