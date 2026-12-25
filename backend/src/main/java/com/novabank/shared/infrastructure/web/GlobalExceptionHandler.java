@@ -3,6 +3,7 @@ package com.novabank.shared.infrastructure.web;
 import com.novabank.shared.api.BusinessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -39,6 +40,11 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler
+    ProblemDetail handle(OptimisticLockingFailureException ex) {
+        return problem(HttpStatus.CONFLICT, "CONCURRENT_UPDATE", "Donnée modifiée entre-temps, veuillez réessayer");
+    }
+
+    @ExceptionHandler
     ProblemDetail handle(Exception ex) {
         log.error("Erreur inattendue", ex);
         return problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Erreur interne");
@@ -59,6 +65,8 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         ex.getBody().setProperty("code", "VALIDATION_ERROR");
+        ex.getBody().setProperty("errors", ex.getFieldErrors().stream()
+                .map(error -> new InvalidField(error.getField(), error.getDefaultMessage())).toList());
         return super.handleMethodArgumentNotValid(ex, headers, status, request);
     }
 
@@ -73,5 +81,9 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setProperty("code", code);
         return problem;
+    }
+
+    /** Sans la valeur refusée, qui peut être une donnée personnelle. */
+    private record InvalidField(String field, String message) {
     }
 }
