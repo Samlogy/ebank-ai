@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Statut | Ready |
+| Statut | In Progress |
 | Module(s) | `accounts` (+ interface `ledger.api.LedgerQueries` en lecture) |
 | Phase / semaine | Phase 1 / S1–S2 |
 | Implémenté par | Claude (l'implémentation réelle du ledger est 🧠 humaine, SPEC-004) |
@@ -23,15 +23,15 @@ il est demandé au module `ledger`.
 - En tant que **nouveau client**, je veux qu'un compte courant soit ouvert automatiquement.
 
 ## 3. Critères d'acceptation
-- [ ] **AC-1** — Given l'événement `CustomerRegistered`, When il est consommé, Then un compte `CHECKING` en `EUR` est ouvert avec un IBAN français **valide (clé mod 97)**, et `AccountOpened` est publié.
-- [ ] **AC-2** — Given un client, When `POST /api/v1/accounts` `{ type: SAVINGS }`, Then un compte épargne est ouvert (max 1 `CHECKING` + 3 `SAVINGS` par client, sinon `409 ACCOUNT_LIMIT_REACHED`).
+- [x] **AC-1** — Given l'événement `CustomerRegistered`, When il est consommé, Then un compte `CHECKING` en `EUR` est ouvert avec un IBAN français **valide (clé mod 97)**, et `AccountOpened` est publié.
+- [x] **AC-2** — Given un client, When `POST /api/v1/accounts` `{ type: SAVINGS }`, Then un compte épargne est ouvert (max 1 `CHECKING` + 3 `SAVINGS` par client, sinon `409 ACCOUNT_LIMIT_REACHED`).
 - [ ] **AC-3** — Given un client, When `GET /api/v1/accounts`, Then il reçoit uniquement **ses** comptes, chacun avec `availableBalance` = solde ledger du compte principal + somme des pockets (`totalBalance`) et `mainBalance`.
-- [ ] **AC-4** — Given le compte d'un autre client, When `GET /api/v1/accounts/{id}`, Then `404` (et non `403`, pour ne pas révéler l'existence).
+- [x] **AC-4** — Given le compte d'un autre client, When `GET /api/v1/accounts/{id}`, Then `404` (et non `403`, pour ne pas révéler l'existence).
 - [ ] **AC-5** — Given un compte, When `GET /api/v1/accounts/{id}`, Then la réponse contient IBAN masqué par défaut, BIC, pockets ; `GET /api/v1/accounts/{id}/rib` renvoie le RIB complet (IBAN en clair, titulaire, BIC, banque) et publie `RibViewed` (audit).
 - [ ] **AC-6** — Given un compte `ACTIVE`, When `POST /api/v1/accounts/{id}/pockets` `{ name, goalAmount? }`, Then une pocket est créée (max 10 par compte, nom unique dans le compte).
 - [ ] **AC-7** — Given une pocket avec un solde > 0, When `POST …/pockets/{pocketId}/close`, Then `409 POCKET_NOT_EMPTY`.
 - [ ] **AC-8** — Given une pocket vide, When on la clôture, Then statut `CLOSED` (jamais supprimée), elle n'apparaît plus dans la liste par défaut.
-- [ ] **AC-9** — Given `PATCH /api/v1/accounts/{id}` `{ label }`, Then seul le libellé change ; IBAN, type et devise sont immuables.
+- [x] **AC-9** — Given `PATCH /api/v1/accounts/{id}` `{ label }`, Then seul le libellé change ; IBAN, type et devise sont immuables.
 - [ ] **AC-10** — Web : page `/accounts` (liste avec soldes), page `/accounts/:id` (détail, pockets, bouton « Copier le RIB », création/clôture de pocket).
 
 ## 4. Contrat API
@@ -44,7 +44,10 @@ paths:
     get:   { summary: Détail du compte }
     patch: { summary: Renommer (label uniquement) }
   /api/v1/accounts/{accountId}/rib:
-    get: { summary: RIB complet (audité) }
+    get:
+      summary: RIB complet (audité)
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/Rib" } } } }
   /api/v1/accounts/{accountId}/pockets:
     post: { summary: Créer une pocket }
   /api/v1/accounts/{accountId}/pockets/{pocketId}:
@@ -65,6 +68,12 @@ components:
         mainBalance:      { $ref: "#/components/schemas/Money" }
         totalBalance:     { $ref: "#/components/schemas/Money" }
         pockets:          { type: array, items: { $ref: "#/components/schemas/Pocket" } }
+    Rib:
+      properties:
+        holder:   { type: string }
+        iban:     { type: string, example: "FR7630006000011234567890189" }
+        bic:      { type: string }
+        bankName: { type: string }
     Pocket:
       properties:
         id:         { type: string, format: uuid }
@@ -86,14 +95,20 @@ Schéma `accounts` :
 ## 6. Événements
 | Événement | Publié quand | Consommateurs |
 |---|---|---|
-| `AccountOpened` | ouverture | `ledger` (crée le compte ledger), `audit` |
-| `PocketCreated` / `PocketClosed` | | `ledger`, `audit` |
+| `AccountOpened` | ouverture | `audit` |
+| `PocketCreated` / `PocketClosed` | | `audit` |
 | `RibViewed` | consultation RIB complet | `audit` |
 
 ## 7. Règles métier et cas limites
 - **IBAN** : format FR (`FR` + 2 chiffres de clé + code banque 5 + guichet 5 + compte 11 + clé RIB 2). Générer un numéro de compte séquentiel, calculer la clé RIB **et** la clé IBAN (ISO 7064 mod 97-10). Tests avec IBAN connus.
 - BIC fictif fixe : `NOVAFRPPXXX`.
 - **Interface temporaire avec le ledger** : définir `ledger.api.LedgerQueries` (`Money balanceOf(UUID ledgerAccountId)`, `Map<UUID, Money> balancesOf(Set<UUID>)`) et une implémentation **bouchon** qui renvoie 0 — elle sera remplacée par l'implémentation humaine en SPEC-004. Ajouter `ledger.api.LedgerCommands.openLedgerAccount(...)` de la même façon.
+- **Sens de dépendance** : `accounts` appelle `ledger.api`, jamais l'inverse (pas de cycle, CLAUDE.md §3). Le compte ledger est ouvert par `openLedgerAccount(ownerType, ownerId, currency)` dans la même transaction que le compte ou la pocket.
+- Le compte courant n'est ouvert qu'à l'inscription : `POST /accounts` n'accepte que `SAVINGS`.
+- Libellé : 60 caractères au maximum. Un champ non modifiable dans un `PATCH` est refusé (`400 FIELD_NOT_EDITABLE`).
+- **IBAN masqué et numéros séquentiels** : les 4 derniers caractères suffisent à retrouver l'IBAN complet. L'IBAN masqué n'est donc montré qu'au titulaire et n'apparaît pas dans les journaux. À régler avant de l'afficher à un autre client (SPEC-005, SPEC-006).
+- Le bouchon n'enregistre rien : les comptes ouverts avant SPEC-004 n'auront pas de compte dans le vrai ledger. Recréer la base locale à ce moment-là.
+- Le compte courant s'ouvre en asynchrone : le premier `GET /accounts` d'un nouveau client peut être vide.
 - `GET /accounts` : un seul appel groupé `balancesOf` (pas de N+1).
 
 ## 8. Exigences non fonctionnelles

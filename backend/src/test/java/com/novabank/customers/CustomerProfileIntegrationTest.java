@@ -321,7 +321,7 @@ class CustomerProfileIntegrationTest {
     private List<String> auditedTypes(int expected) {
         UUID id = customerId();
         return await().atMost(Duration.ofSeconds(5)).until(
-                () -> jdbc.sql("select type from audit.audit_event where actor_id = ?").param(id)
+                () -> jdbc.sql("select type from audit.audit_event where actor_id = ? and type like 'Customer%'").param(id)
                         .query(String.class).list(),
                 types -> types.size() >= expected);
     }

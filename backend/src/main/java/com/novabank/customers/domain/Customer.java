@@ -13,6 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Profil métier du client ; les identifiants de connexion restent dans Keycloak. */
 @Entity
@@ -84,6 +86,11 @@ public class Customer {
 
     public boolean isActive() {
         return status == CustomerStatus.ACTIVE;
+    }
+
+    public String displayName() {
+        String fullName = Stream.of(firstName, lastName).filter(Objects::nonNull).collect(Collectors.joining(" "));
+        return fullName.isBlank() ? username : fullName;
     }
 
     /** Précision de PostgreSQL : la valeur relue est identique à la valeur écrite. */
