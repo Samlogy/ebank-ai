@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Statut | In Progress |
+| Statut | In Review |
 | Module(s) | socle (`shared`), tous les modules en squelette |
 | Phase / semaine | Phase 1 / S1 |
 | Implémenté par | Claude |
@@ -22,14 +22,14 @@ authentification Keycloak via BFF, front Angular connecté, règles d'architectu
 - [x] **AC-1** — Given `docker compose --profile core up -d`, When je lance `./mvnw spring-boot:run`, Then `GET /actuator/health` renvoie `UP` (db + redis).
 - [x] **AC-2** — Given un utilisateur non connecté, When il appelle `GET /api/v1/me`, Then il reçoit `401` (pas de redirection HTML pour `/api/**`).
 - [x] **AC-3** — Given l'utilisateur `alice` (realm importé), When il se connecte via le web, Then `GET /api/v1/me` renvoie `{ "id", "username", "email", "roles": ["CUSTOMER"] }` et **aucun token n'est visible dans le navigateur** (seulement un cookie de session `HttpOnly`, `SameSite=Lax`).
-  - *Écart accepté :* au logout uniquement, l'ID token transite par le navigateur (`id_token_hint`). Il n'est pas accepté par l'API. À consigner dans l'ADR-0004 (PR 3).
+  - *Écart accepté :* au logout uniquement, l'ID token transite par le navigateur (`id_token_hint`). Il n'est pas accepté par l'API. Voir [ADR-0004](../adr/0004-bff-authentication.md).
 - [x] **AC-4** — Given une session active, When l'utilisateur clique « Se déconnecter », Then la session backend est invalidée **et** la session Keycloak aussi (RP-initiated logout).
 - [x] **AC-5** — Given une requête `POST` sans en-tête CSRF valide, When elle arrive sur `/api/**`, Then elle est refusée (`403`).
 - [x] **AC-6** — Given un JWT valide émis pour le client `ebank-mobile`, When il appelle `GET /api/v1/me` avec `Authorization: Bearer`, Then il reçoit `200` (mode resource server pour mobile/MCP).
 - [x] **AC-7** — Given un module qui importe le package `domain` d'un autre module, When `./mvnw verify` tourne, Then le build échoue (test à démontrer puis retirer).
-- [ ] **AC-8** — Given une PR vers `develop`, When la CI GitHub Actions tourne, Then backend (`verify`) et web (tests + build) passent.
+- [x] **AC-8** — Given une PR vers `develop`, When la CI GitHub Actions tourne, Then backend (`verify`) et web (tests + build) passent.
 - [x] **AC-9** — Given le backend démarré, When j'ouvre `/swagger-ui.html`, Then la doc OpenAPI s'affiche.
-- [ ] **AC-10** — Given le profil `obs` lancé, When j'appelle `/api/v1/me`, Then une trace apparaît dans Grafana (Tempo).
+- [x] **AC-10** — Given le profil `obs` lancé, When j'appelle `/api/v1/me`, Then une trace apparaît dans Grafana (Tempo).
 
 ## 4. Contrat API
 ```yaml

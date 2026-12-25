@@ -1,0 +1,25 @@
+# Observabilité :
+#   docker compose --profile core --profile obs up -d   (nécessaire si core tourne déjà)
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=obs
+# En local, Spring Boot déduit l'adresse du conteneur lgtm ; OTLP_BASE_URL sert hors Compose.
+# Profil séparé pour ne pas exporter vers un Grafana éteint (1 Go de RAM).
+spring:
+  docker:
+    compose:
+      profiles:
+        active: core, obs
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_BASE_URL:http://localhost:4318}/v1/traces
+  otlp:
+    metrics:
+      export:
+        enabled: true
+        url: ${OTLP_BASE_URL:http://localhost:4318}/v1/metrics

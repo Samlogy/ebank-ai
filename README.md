@@ -303,9 +303,21 @@ cd backend && ./mvnw spring-boot:run    # http://localhost:8080
 cd web && npm install && npm start      # http://localhost:4200
 ```
 
+Prérequis : Java 25, Node 24, Docker ([installation du poste](docs/setup-laptop.md)).
+Au tout premier lancement, Keycloak met environ une minute à créer sa base.
+
+**Avec l'observabilité** (environ 1 Go de RAM en plus) :
+
+```bash
+docker compose --profile core --profile obs up -d
+cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=obs
+```
+
+Les traces sont dans Grafana : *Explore* → source *Tempo* → *Search*, service `ebank`.
+
 | Service | URL | Identifiants (dev) |
 |---|---|---|
-| App web | http://localhost:4200 | `alice` / `alice` · conseillère : `carla` / `carla` |
+| App web | http://localhost:4200 | clients : `alice` / `alice`, `bob` / `bob` · conseillère : `carla` / `carla` |
 | API (Swagger) | http://localhost:8080/swagger-ui.html | — |
 | Keycloak | http://localhost:8180 | `admin` / `admin` |
 | Mailpit | http://localhost:8025 | — |

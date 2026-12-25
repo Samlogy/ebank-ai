@@ -54,7 +54,7 @@ management:
   endpoint:
     health:
       show-components: always
-  # Export OTLP activé avec le profil obs dans la partie observabilité de SPEC-001.
+  # Export OTLP (traces et métriques) : voir application-obs.yaml
   otlp:
     metrics:
       export:
