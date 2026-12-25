@@ -1,0 +1,15 @@
+<header>
+  <a routerLink="/">NovaBank</a>
+  @if (auth.isAuthenticated()) {
+    <nav><a routerLink="/dashboard">Tableau de bord</a></nav>
+    <button type="button" (click)="logout()">Se déconnecter</button>
+  } @else {
+    <button type="button" (click)="auth.login()">Se connecter</button>
+  }
+</header>
+<main>
+  @if (logoutFailed()) {
+    <p role="alert">La déconnexion a échoué. Veuillez réessayer.</p>
+  }
+  <router-outlet />
+</main>
