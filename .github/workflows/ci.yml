@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [develop, main]
+    branches: [develop, master]
   push:
-    branches: [develop, main]
+    branches: [develop, master]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -23,7 +23,8 @@ jobs:
         with:
           filters: |
             backend: ['backend/**', '.github/workflows/**']
-            web:     ['web/**', '.github/workflows/**']
+            # Ajouter '.github/workflows/**' avec la PR web de SPEC-001 (web/ n'existe pas encore)
+            web:     ['web/**']
 
   backend:
     needs: changes

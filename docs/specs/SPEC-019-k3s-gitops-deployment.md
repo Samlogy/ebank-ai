@@ -11,7 +11,7 @@
 
 ## 1. Contexte et objectif
 Déployer NovaBank sur K3s (laptop) comme en entreprise : images construites en CI, déploiement **GitOps** par ArgoCD,
-secrets dans **Vault**, observabilité complète, deux environnements (`staging` ← `develop`, `prod` ← `main`).
+secrets dans **Vault**, observabilité complète, deux environnements (`staging` ← `develop`, `prod` ← `master`).
 
 ## 2. User stories
 - En tant que **développeur**, je veux qu'un merge sur `develop` se retrouve déployé en staging sans commande manuelle.
@@ -21,7 +21,7 @@ secrets dans **Vault**, observabilité complète, deux environnements (`staging`
 
 ### Images
 - [ ] **AC-1** — Backend : image construite avec `./mvnw spring-boot:build-image` (buildpacks, utilisateur non root) ; web : build Angular servi par `nginx-unprivileged` avec la config SPA.
-- [ ] **AC-2** — CI : sur `develop` et `main`, les images sont poussées sur **GHCR** taguées `sha-<commit>` ; le workflow met à jour le tag dans `infra/helm/ebank/values-<env>.yaml` par un commit automatique.
+- [ ] **AC-2** — CI : sur `develop` et `master`, les images sont poussées sur **GHCR** taguées `sha-<commit>` ; le workflow met à jour le tag dans `infra/helm/ebank/values-<env>.yaml` par un commit automatique.
 
 ### Helm (`infra/helm/ebank`)
 - [ ] **AC-3** — Chart unique : `backend` (Deployment, Service, probes `liveness`/`readiness` d'Actuator, `resources` requests/limits, `MaxRAMPercentage`), `web`, Ingress Traefik (`ebank.localhost`, `auth.localhost`), ConfigMap applicative.
@@ -31,7 +31,7 @@ secrets dans **Vault**, observabilité complète, deux environnements (`staging`
 - [ ] **AC-5** — PostgreSQL via l'opérateur **CloudNativePG** (image avec pgvector, 1 instance, sauvegarde documentée) ; Redis (StatefulSet simple) ; Keycloak (Deployment + import du realm depuis un ConfigMap) ; SeaweedFS.
 
 ### GitOps
-- [ ] **AC-6** — ArgoCD installé ; motif **app of apps** dans `infra/argocd/` ; applications `ebank-staging` (suit `develop`) et `ebank-prod` (suit `main`), sync automatique avec `selfHeal` et `prune` en staging, sync **manuelle** en prod.
+- [ ] **AC-6** — ArgoCD installé ; motif **app of apps** dans `infra/argocd/` ; applications `ebank-staging` (suit `develop`) et `ebank-prod` (suit `master`), sync automatique avec `selfHeal` et `prune` en staging, sync **manuelle** en prod.
 - [ ] **AC-7** — Un merge sur `develop` déclenche, sans action manuelle : CI → image → commit du tag → ArgoCD déploie en staging.
 
 ### Secrets
@@ -76,4 +76,4 @@ Cloud public, multi-nœuds, service mesh, autoscaling.
 
 ## 11. Notes pour l'implémentation
 - K3s utilise containerd : grâce à GHCR, aucun import d'image manuel.
-- Fin de phase 1 : PR `develop` → `main`, puis `git branch arch/01-modular-monolith main` et tag `v1.0`.
+- Fin de phase 1 : PR `develop` → `master`, puis `git branch arch/01-modular-monolith master` et tag `v1.0`.

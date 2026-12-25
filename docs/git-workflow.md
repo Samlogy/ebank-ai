@@ -3,7 +3,7 @@
 ## Branches
 
 ```
-main                           version la plus avancée, README portfolio
+master                         version la plus avancée, README portfolio
 develop                        intégration (cible de toutes les PR)
 feature/SPEC-XXX-<slug>        une spec = une branche = une PR (créée par Claude)
 fix/<slug>                     correctifs
@@ -16,8 +16,8 @@ arch/03-serverless             créée DEPUIS arch/02 (v3.0)
 ### Règles
 - Les branches `arch/*` sont des **instantanés en lecture seule** : on ne les modifie plus une fois figées.
   Tout le travail se fait dans `develop`.
-- Fin de phase : `develop` → `main` (PR), puis `git branch arch/0N-… main && git tag v N.0`.
-- Protéger `main`, `develop` et `arch/*` dans GitHub : PR obligatoire, CI verte obligatoire, pas de force-push.
+- Fin de phase : `develop` → `master` (PR), puis `git branch arch/0N-… master && git tag v N.0`.
+- Protéger `master`, `develop` et `arch/*` dans GitHub : PR obligatoire, CI verte obligatoire, pas de force-push.
 
 ## Cycle d'une spec
 
