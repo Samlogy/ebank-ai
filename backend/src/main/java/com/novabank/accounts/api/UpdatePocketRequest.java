@@ -15,8 +15,9 @@ import java.util.Map;
  * @param notEditable tout autre champ reçu (balance, status…), pour le refuser
  */
 record UpdatePocketRequest(
+        // U : reconnaît aussi les espaces Unicode, que strip() retirerait ensuite.
         @Size(max = 40) @Printable
-        @Pattern(regexp = "(?s).*\\S.*", message = "ne doit pas être vide")
+        @Pattern(regexp = "(?sU).*\\S.*", message = "ne doit pas être vide")
         String name,
         @Valid MoneyRequest goalAmount,
         @Schema(hidden = true) @JsonAnySetter Map<String, Object> notEditable) {

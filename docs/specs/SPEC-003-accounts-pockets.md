@@ -107,6 +107,9 @@ Schéma `accounts` :
 - Le compte courant n'est ouvert qu'à l'inscription : `POST /accounts` n'accepte que `SAVINGS`.
 - Libellé : 60 caractères au maximum. Un champ non modifiable dans un `PATCH` est refusé (`400 FIELD_NOT_EDITABLE`).
 - **Pockets** : nom unique et limite de 10 parmi les pockets `ACTIVE` (le nom d'une pocket clôturée redevient libre). Objectif strictement positif, 2 décimales au maximum, en EUR ; il peut être changé, pas retiré. Clôturer deux fois est sans effet.
+- Le nom est comparé à l'identique : « Vacances » et « vacances » peuvent coexister.
+- Un compte `FROZEN` refuse les nouvelles pockets ; renommer et clôturer restent possibles.
+- `goalAmount` en entrée utilise le schéma `MoneyInput` : mêmes champs que `Money`, avec les règles de validation ci-dessus.
 - Codes d'erreur : `POCKET_NAME_TAKEN`, `POCKET_LIMIT_REACHED`, `POCKET_NOT_EMPTY`, `POCKET_CLOSED` (`409`), `ACCOUNT_NOT_ACTIVE` (`422`, comme SPEC-004), `ACCOUNT_NOT_FOUND`, `POCKET_NOT_FOUND` (`404`).
 - **À traiter en SPEC-004** : un crédit arrivant pendant la clôture d'une pocket. Le solde est lu puis la pocket clôturée, sans verrou du ledger.
 - **IBAN masqué et numéros séquentiels** : les 4 derniers caractères suffisent à retrouver l'IBAN complet. L'IBAN masqué n'est donc montré qu'au titulaire et n'apparaît pas dans les journaux. À régler avant de l'afficher à un autre client (SPEC-005, SPEC-006).

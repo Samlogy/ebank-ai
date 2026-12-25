@@ -44,7 +44,7 @@ public class PocketService {
     @Transactional
     public PocketView create(UUID customerId, UUID accountId, String name, Money goal) {
         // Avant de compter et de comparer les noms : deux demandes simultanées passeraient sinon toutes les deux.
-        accounts.lockOpenings(customerId);
+        accounts.lockCustomerAccounts(customerId);
         Account account = findAccount(customerId, accountId);
         if (account.status() != AccountStatus.ACTIVE) {
             throw new AccountNotActiveException();
@@ -65,7 +65,7 @@ public class PocketService {
     /** {@code null} laisse le champ inchangé. */
     @Transactional
     public PocketView update(UUID customerId, UUID accountId, UUID pocketId, String name, Money goal) {
-        accounts.lockOpenings(customerId);
+        accounts.lockCustomerAccounts(customerId);
         Pocket pocket = find(customerId, accountId, pocketId);
         String newName = name == null ? null : name.strip();
         if (newName != null && pocket.isActive() && !newName.equals(pocket.name())) {
@@ -81,6 +81,7 @@ public class PocketService {
      */
     @Transactional
     public PocketView close(UUID customerId, UUID accountId, UUID pocketId) {
+        accounts.lockCustomerAccounts(customerId);
         Pocket pocket = find(customerId, accountId, pocketId);
         PocketView view = withBalance(pocket);
         if (pocket.isActive()) {

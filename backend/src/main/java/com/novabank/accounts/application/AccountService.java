@@ -55,7 +55,7 @@ public class AccountService {
     /** Sans effet si le client a déjà un compte courant : l'événement d'inscription peut être rejoué. */
     @Transactional
     public void openCheckingAccount(UUID customerId) {
-        accounts.lockOpenings(customerId);
+        accounts.lockCustomerAccounts(customerId);
         if (canOpen(customerId, AccountType.CHECKING)) {
             open(customerId, AccountType.CHECKING);
         }
@@ -63,7 +63,7 @@ public class AccountService {
 
     @Transactional
     public AccountView openSavingsAccount(UUID customerId) {
-        accounts.lockOpenings(customerId);
+        accounts.lockCustomerAccounts(customerId);
         if (!canOpen(customerId, AccountType.SAVINGS)) {
             throw new AccountLimitReachedException(AccountType.SAVINGS);
         }

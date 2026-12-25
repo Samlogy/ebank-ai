@@ -1,6 +1,8 @@
 package com.novabank.accounts;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.clearInvocations;
@@ -20,6 +22,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.novabank.TestUsers;
 import com.novabank.ledger.api.LedgerOwnerType;
 import com.novabank.shared.api.Money;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Currency;
 import java.util.List;
@@ -76,25 +79,24 @@ class PocketsIntegrationTest extends AccountsApiTest {
     @Test
     void AC6_shouldHoldTheLimitOfTenWithConcurrentRequests() throws Exception {
         String account = accountPath(alice);
-        CountDownLatch start = new CountDownLatch(1);
-        List<Integer> statuses = new ArrayList<>();
-        try (ExecutorService executor = Executors.newFixedThreadPool(13)) {
-            List<Future<Integer>> calls = new ArrayList<>();
-            for (int i = 0; i < 13; i++) {
-                String body = "{\"name\":\"Pocket " + i + "\"}";
-                calls.add(executor.submit(() -> {
-                    start.await();
-                    return create(alice, account, body).andReturn().getResponse().getStatus();
-                }));
-            }
-            start.countDown();
-            for (Future<Integer> call : calls) {
-                statuses.add(call.get());
-            }
-        }
+        List<Integer> statuses = inParallel(13, i -> create(alice, account, "{\"name\":\"Pocket " + i + "\"}"));
         assertThat(statuses).containsOnly(201, 409);
         assertThat(statuses.stream().filter(code -> code == 201)).hasSize(10);
-        create(alice, account, "{\"name\":\"De trop\"}").andExpect(jsonPath("$.code").value("POCKET_LIMIT_REACHED"));
+        String refused = "{\"name\":\"De trop\"}";
+        create(alice, account, refused).andExpect(jsonPath("$.code").value("POCKET_LIMIT_REACHED"));
+
+        String first = JsonPath.read(detail(alice, account).andReturn().getResponse().getContentAsString(),
+                "$.pockets[0].id");
+        close(alice, account + "/pockets/" + first).andExpect(status().isOk());
+        create(alice, account, refused).andExpect(status().isCreated());
+    }
+
+    @Test
+    void AC6_shouldKeepNamesUniqueWithConcurrentRenames() throws Exception {
+        String account = accountPath(alice);
+        List<String> created = List.of(pocket(alice, account, "A"), pocket(alice, account, "B"));
+        assertThat(inParallel(2, i -> update(alice, created.get(i), "{\"name\":\"Commun\"}")))
+                .containsExactlyInAnyOrder(200, 409);
     }
 
     @ParameterizedTest
@@ -138,13 +140,16 @@ class PocketsIntegrationTest extends AccountsApiTest {
         String account = accountPath(alice);
         String pocket = pocket(alice, account, "Vacances");
 
+        // Double clic : les deux réponses sont identiques.
+        assertThat(inParallel(2, i -> close(alice, pocket))).containsExactly(200, 200);
         close(alice, pocket).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
-        close(alice, pocket).andExpect(status().isOk());
 
         detail(alice, account).andExpect(jsonPath("$.pockets").isEmpty());
         assertThat(jdbc.sql("select status from accounts.pocket where id = ?").param(idOf(pocket))
                 .query(String.class).single()).isEqualTo("CLOSED");
-        assertThat(audited("PocketClosed", alice)).hasSize(1);
+        audited("PocketClosed", alice);
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3))
+                .until(() -> audited("PocketClosed", alice).size() == 1);
         update(alice, pocket, "{\"name\":\"Autre\"}").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("POCKET_CLOSED"));
         // Le nom redevient libre.
@@ -166,7 +171,14 @@ class PocketsIntegrationTest extends AccountsApiTest {
         update(alice, pocket, "{\"name\":\"Japon\"}").andExpect(status().isOk());
         update(alice, pocket, "{\"name\":\"Impôts\"}").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("POCKET_NAME_TAKEN"));
-        update(alice, pocket, "{\"name\":\" \"}").andExpect(status().isBadRequest());
+        // Espace simple, puis espace cadratin.
+        for (String blank : List.of(" ", "\\u2003")) {
+            update(alice, pocket, "{\"name\":\"" + blank + "\"}").andExpect(status().isBadRequest());
+        }
+        for (String amount : List.of("-5", "1.005", "abc")) {
+            update(alice, pocket, "{\"goalAmount\":{\"amount\":\"" + amount + "\",\"currency\":\"EUR\"}}")
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        }
         update(alice, pocket, "{\"balance\":\"9\"}").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("FIELD_NOT_EDITABLE"));
     }
@@ -211,6 +223,41 @@ class PocketsIntegrationTest extends AccountsApiTest {
                 .andExpect(jsonPath("$[1].pockets").isEmpty());
         verify(ledger, times(1)).balancesOf(anySet());
         verify(ledger, never()).balanceOf(any());
+    }
+
+    @Test
+    void shouldPublishTheContractOfTheSpec() throws Exception {
+        String pockets = ACCOUNTS + "/{accountId}/pockets";
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(jsonPath("$.paths['" + pockets + "'].post").exists())
+                .andExpect(jsonPath("$.paths['" + pockets + "/{pocketId}'].patch").exists())
+                .andExpect(jsonPath("$.paths['" + pockets + "/{pocketId}/close'].post").exists())
+                .andExpect(jsonPath("$.components.schemas.Pocket.properties.keys()",
+                        containsInAnyOrder("id", "name", "balance", "goalAmount", "status")));
+    }
+
+    private interface Call {
+        ResultActions perform(int index) throws Exception;
+    }
+
+    private static List<Integer> inParallel(int count, Call call) throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        List<Integer> statuses = new ArrayList<>();
+        try (ExecutorService executor = Executors.newFixedThreadPool(count)) {
+            List<Future<Integer>> calls = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                int index = i;
+                calls.add(executor.submit(() -> {
+                    start.await();
+                    return call.perform(index).andReturn().getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+            for (Future<Integer> pending : calls) {
+                statuses.add(pending.get());
+            }
+        }
+        return statuses;
     }
 
     private String accountPath(String subject) throws Exception {
