@@ -1,5 +1,5 @@
-import { SchemaPathTree, maxLength, pattern, required } from '@angular/forms/signals';
-import { CustomerProfile, UpdateProfileRequest } from './customer-profile';
+import { SchemaPathTree, maxLength, pattern, validate } from '@angular/forms/signals';
+import { Address, CustomerProfile, UpdateProfileRequest } from './customer-profile';
 
 /** Valeurs à plat : un champ vide vaut `''`, comme dans un `<input>`. */
 export interface ProfileFormModel {
@@ -35,19 +35,30 @@ export function toFormModel(profile: CustomerProfile): ProfileFormModel {
   };
 }
 
-export function toRequest(model: ProfileFormModel): UpdateProfileRequest {
+/**
+ * N'envoie que ce qui a changé : renvoyer un champ intact annulerait une modification faite
+ * entre-temps dans un autre onglet.
+ */
+export function toRequest(model: ProfileFormModel, saved?: CustomerProfile): UpdateProfileRequest {
+  const phone = model.phone.trim();
+  const address = toAddress(model);
+  const savedAddress = saved ? toAddress(toFormModel(saved)) : undefined;
   return {
-    phone: model.phone.trim() || undefined,
-    address: hasAddress(model)
-      ? {
-          line1: model.line1.trim(),
-          line2: model.line2.trim() || null,
-          postalCode: model.postalCode.trim(),
-          city: model.city.trim(),
-          country: model.country.trim().toUpperCase(),
-        }
-      : undefined,
+    phone: phone && phone !== saved?.phone ? phone : undefined,
+    address: JSON.stringify(address) === JSON.stringify(savedAddress) ? undefined : address,
   };
+}
+
+function toAddress(model: ProfileFormModel): Address | undefined {
+  return hasAddress(model)
+    ? {
+        line1: model.line1.trim(),
+        line2: model.line2.trim() || null,
+        postalCode: model.postalCode.trim(),
+        city: model.city.trim(),
+        country: model.country.trim().toUpperCase(),
+      }
+    : undefined;
 }
 
 /** Mêmes règles que le contrat API ; le serveur reste seul juge. */
@@ -56,20 +67,22 @@ export function profileRules(
   saved: () => CustomerProfile | undefined,
 ): void {
   // L'API ne sait pas effacer une valeur : un champ déjà renseigné ne peut pas redevenir vide.
-  required(path.phone, {
-    when: () => !!saved()?.phone,
-    message: 'Le téléphone ne peut pas être supprimé.',
-  });
+  validate(path.phone, ({ value }) =>
+    saved()?.phone && isBlank(value())
+      ? { kind: 'required', message: 'Le téléphone ne peut pas être supprimé.' }
+      : undefined,
+  );
   pattern(path.phone, /^\s*\+[1-9]\d{7,14}\s*$/, {
     message: 'Format international attendu, par exemple +33612345678.',
   });
 
   // L'adresse est facultative, mais complète dès qu'un de ses champs est rempli.
   for (const field of [path.line1, path.postalCode, path.city, path.country]) {
-    required(field, {
-      when: ({ valueOf }) => !!saved()?.address || hasAddress(valueOf(path)),
-      message: 'Ce champ est obligatoire.',
-    });
+    validate(field, ({ value, valueOf }) =>
+      isBlank(value()) && (saved()?.address || hasAddress(valueOf(path)))
+        ? { kind: 'required', message: 'Ce champ est obligatoire.' }
+        : undefined,
+    );
   }
   maxLength(path.line1, 120, { message: '120 caractères au maximum.' });
   maxLength(path.line2, 120, { message: '120 caractères au maximum.' });
@@ -79,5 +92,9 @@ export function profileRules(
 }
 
 function hasAddress({ line1, line2, postalCode, city, country }: ProfileFormModel): boolean {
-  return [line1, line2, postalCode, city, country].some((value) => value.trim() !== '');
+  return [line1, line2, postalCode, city, country].some((value) => !isBlank(value));
+}
+
+function isBlank(value: string): boolean {
+  return value.trim() === '';
 }

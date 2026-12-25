@@ -1,6 +1,15 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormField, FormRoot, TreeValidationResult, form } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { ACCOUNT_CONSOLE_URL } from '../../core/auth/browser-navigation';
@@ -24,6 +33,8 @@ const SAVE_FAILED = "L'enregistrement a échoué. Veuillez réessayer.";
 })
 export class Profile {
   private readonly service = inject(ProfileService);
+  private readonly injector = inject(Injector);
+  private readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('editButton');
 
   protected readonly accountConsoleUrl = ACCOUNT_CONSOLE_URL;
   protected readonly fields = PROFILE_FIELDS;
@@ -37,9 +48,14 @@ export class Profile {
     if (!error) {
       return null;
     }
-    return error instanceof HttpErrorResponse && error.status === 403
+    return this.forbidden()
       ? 'Cette page est réservée aux clients.'
       : "Votre profil n'a pas pu être chargé.";
+  });
+
+  protected readonly forbidden = computed(() => {
+    const error = this.profile.error();
+    return error instanceof HttpErrorResponse && error.status === 403;
   });
 
   private readonly model = signal<ProfileFormModel>({
@@ -54,7 +70,12 @@ export class Profile {
   protected readonly form = form(
     this.model,
     (path) => profileRules(path, () => this.currentProfile()),
-    { submission: { action: () => this.save() } },
+    {
+      submission: {
+        action: () => this.save(),
+        onInvalid: () => this.form().errorSummary()[0]?.fieldTree().focusBoundControl(),
+      },
+    },
   );
 
   protected edit(profile: CustomerProfile): void {
@@ -62,10 +83,17 @@ export class Profile {
     this.saved.set(false);
     this.saveError.set(null);
     this.editing.set(true);
+    this.afterRender(() => this.form.phone().focusBoundControl());
   }
 
-  protected cancel(): void {
+  protected close(): void {
     this.editing.set(false);
+    this.afterRender(() => this.editButton()?.nativeElement.focus());
+  }
+
+  /** Le bouton cliqué disparaît : sans cela, l'utilisateur au clavier repartirait du haut de la page. */
+  private afterRender(focus: () => void): void {
+    afterNextRender(focus, { injector: this.injector });
   }
 
   /** `value()` lève une erreur quand le chargement a échoué. */
@@ -76,8 +104,9 @@ export class Profile {
   private async save(): Promise<TreeValidationResult> {
     this.saveError.set(null);
     try {
-      this.profile.set(await firstValueFrom(this.service.update(toRequest(this.model()))));
-      this.editing.set(false);
+      const changes = toRequest(this.model(), this.currentProfile());
+      this.profile.set(await firstValueFrom(this.service.update(changes)));
+      this.close();
       this.saved.set(true);
       return undefined;
     } catch (error: unknown) {
@@ -94,11 +123,16 @@ export class Profile {
       return known ? [{ kind: 'server', message, fieldTree: this.form[known.name] }] : [];
     });
     if (fieldErrors.length > 0) {
+      fieldErrors[0].fieldTree().focusBoundControl();
       return fieldErrors;
     }
-    const explained =
-      problem?.code === 'CUSTOMER_NOT_ACTIVE' || problem?.code === 'CONCURRENT_UPDATE';
-    this.saveError.set((explained && problem?.detail) || SAVE_FAILED);
+    if (problem?.code === 'CUSTOMER_NOT_ACTIVE') {
+      // Suspendu pendant la saisie : la page rechargée l'explique et retire « Modifier ».
+      this.editing.set(false);
+      this.profile.reload();
+      return undefined;
+    }
+    this.saveError.set((problem?.code === 'CONCURRENT_UPDATE' && problem.detail) || SAVE_FAILED);
     return undefined;
   }
 }

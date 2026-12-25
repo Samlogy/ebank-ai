@@ -98,6 +98,7 @@ describe('Profile', () => {
     backend.expectOne(URL).flush({ code: 'ACCESS_DENIED' }, { status: 403, statusText: 'x' });
     await fixture.whenStable();
     expect(page.querySelector('[role=alert]')?.textContent).toContain('réservée aux clients');
+    expect(button('Réessayer')).toBeUndefined();
   });
 
   it('AC8 should save the profile and confirm it', async () => {
@@ -130,10 +131,48 @@ describe('Profile', () => {
     request.flush(alice);
   });
 
+  it('should send only what changed, not to undo an update made in another tab', async () => {
+    await load({ ...alice, phone: '+33611111111', address });
+    await click('Modifier');
+    await fill({ city: 'Lyon' });
+    await click('Enregistrer');
+    const request = backend.expectOne({ method: 'PATCH', url: URL });
+    expect(JSON.parse(JSON.stringify(request.request.body))).toEqual({
+      address: { ...address, city: 'Lyon', line2: null },
+    });
+    request.flush(alice);
+  });
+
+  it('should keep keyboard focus when switching between card and form', async () => {
+    document.body.append(page);
+    await load(alice);
+    await click('Modifier');
+    expect(document.activeElement?.id).toBe('phone');
+    await fill({ city: 'Paris' });
+    await click('Enregistrer');
+    expect(document.activeElement?.id).toBe('line1');
+    await click('Annuler');
+    expect(document.activeElement).toBe(button('Modifier'));
+  });
+
+  it('should show the suspension when it happens during editing', async () => {
+    await load(alice);
+    await click('Modifier');
+    await fill({ phone: '+33612345678' });
+    await click('Enregistrer');
+    backend
+      .expectOne({ method: 'PATCH', url: URL })
+      .flush({ code: 'CUSTOMER_NOT_ACTIVE' }, { status: 403, statusText: 'x' });
+    await settle();
+    await load({ ...alice, status: 'SUSPENDED' });
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('suspendu');
+    expect(button('Modifier')).toBeUndefined();
+  });
+
   it('AC8 should block an invalid form before calling the server', async () => {
     await load(alice);
     await click('Modifier');
-    await fill({ phone: '06abc', line1: '1 rue de la Paix', country: 'France' });
+    await fill({ phone: '06abc', line1: '1 rue de la Paix', city: '  ', country: 'France' });
     await click('Enregistrer');
     const errors = ['phone', 'line1', 'postalCode', 'city', 'country'].map(
       (name) => page.querySelector(`#${name}-error`)?.textContent,

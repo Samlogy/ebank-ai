@@ -1,15 +1,20 @@
 <h1>Mon profil</h1>
 
-@if (saved()) {
-  <p role="status">Votre profil a été mis à jour.</p>
-}
+<!-- Toujours présent : un lecteur d'écran n'annonce que les changements d'une zone existante. -->
+<p role="status">
+  @if (saved()) {
+    Votre profil a été mis à jour.
+  } @else if (!loadError() && !profile.hasValue()) {
+    Chargement de votre profil…
+  }
+</p>
 
 @if (loadError(); as message) {
   <p role="alert">{{ message }}</p>
-  <button type="button" (click)="profile.reload()">Réessayer</button>
-} @else if (!profile.hasValue()) {
-  <p role="status">Chargement de votre profil…</p>
-} @else {
+  @if (!forbidden()) {
+    <button type="button" (click)="profile.reload()">Réessayer</button>
+  }
+} @else if (profile.hasValue()) {
   @let customer = profile.value();
   @if (customer.status !== 'ACTIVE') {
     <p role="alert">
@@ -39,12 +44,12 @@
         <p role="alert">{{ message }}</p>
       }
       <button type="submit" [disabled]="form().submitting()">Enregistrer</button>
-      <button type="button" [disabled]="form().submitting()" (click)="cancel()">Annuler</button>
+      <button type="button" [disabled]="form().submitting()" (click)="close()">Annuler</button>
     </form>
   } @else {
     <dl>
       <dt>Nom</dt>
-      <dd>{{ customer.firstName }} {{ customer.lastName }}</dd>
+      <dd>{{ customer.firstName }} {{ customer.lastName ?? 'Non renseigné' }}</dd>
       <dt>Identifiant</dt>
       <dd>{{ customer.username }}</dd>
       <dt>Email</dt>
@@ -67,7 +72,7 @@
       <dd>{{ customer.createdAt | date: 'dd/MM/yyyy' }}</dd>
     </dl>
     @if (customer.status === 'ACTIVE') {
-      <button type="button" (click)="edit(customer)">Modifier</button>
+      <button #editButton type="button" (click)="edit(customer)">Modifier</button>
     }
   }
 }
