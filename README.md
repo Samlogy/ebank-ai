@@ -284,7 +284,8 @@ flowchart LR
     T --> R["Relecture<br/>spec-reviewer"]
     R --> PR["PR → develop"]
     PR --> CI["CI verte"]
-    CI --> H["Revue humaine<br/>+ merge"]
+    CI --> H["Squash and merge<br/>dans develop"]
+    H --> D["Synthèse<br/>docs/syntheses"]
 ```
 
 - Une spec = une branche = une PR.
@@ -322,6 +323,7 @@ ebank/
 ├── docs/
 │   ├── specs/        # spécifications (source de vérité fonctionnelle)
 │   ├── adr/          # décisions d'architecture
+│   ├── syntheses/    # synthèse de chaque PR
 │   ├── roadmap.md
 │   ├── setup-laptop.md
 │   └── git-workflow.md

@@ -24,8 +24,9 @@ arch/03-serverless             créée DEPUIS arch/02 (v3.0)
 ```
 1. /write-spec SPEC-XXX <sujet>     → Claude rédige (Draft), je relis → Ready
 2. /implement-spec SPEC-XXX         → branche, tests, code, PR vers develop
-3. Je relis la PR (spec-reviewer + moi). Commentaires → Claude corrige
-4. Je merge (squash) → spec en Done
+3. Relecture locale (spec-reviewer) → Claude corrige, puis ouvre la PR
+4. CI verte et aucun point bloquant → Claude merge dans develop (squash)
+5. Claude écrit la synthèse dans docs/syntheses/ → spec en Done
 ```
 
 ## Commits — Conventional Commits
@@ -38,5 +39,5 @@ chore(ci): cache maven
 ```
 
 ## Règle d'apprentissage
-Avant de merger une PR de Claude, je dois pouvoir **expliquer chaque fichier modifié**.
+Après chaque PR de Claude, à l'aide de la synthèse, je dois pouvoir **expliquer chaque fichier modifié**.
 Si je ne peux pas, je demande à Claude de m'expliquer, ou je réécris la partie.

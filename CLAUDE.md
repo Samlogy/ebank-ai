@@ -121,11 +121,13 @@ cd web && npx ng test --watch=false          # tests web
 
 1. Une spec `docs/specs/SPEC-XXX-*.md` en statut **Ready**.
 2. `git checkout develop && git pull && git checkout -b feature/SPEC-XXX-<slug>`
-3. Planifier → implémenter → tester → `./mvnw verify` + tests web au vert.
+3. Planifier → implémenter → tester → `./mvnw verify` + tests web au vert → relecture locale (`spec-reviewer`), points bloquants corrigés.
 4. Commits **Conventional Commits** : `feat(accounts): create pocket (SPEC-003)`.
 5. Mettre la spec en statut **In Review**, cocher les critères faits.
 6. `git push -u origin HEAD` puis `gh pr create --base develop`.
-7. **Ne jamais merger soi-même. Ne jamais pousser sur `master`, `develop` ou `arch/*`. Pas de `--force`.**
+7. Merger la PR dans `develop` en **squash**, seulement si la CI est verte, la relecture sans point bloquant et aucune question en attente.
+8. Après le merge, écrire la synthèse `docs/syntheses/SPEC-XXX-*.md` (livré, décisions retenues et écartées, problèmes, dette, diagrammes si utiles). Elle part avec la PR suivante, ou dans une petite PR `docs` s'il n'y en a pas.
+9. **Ne jamais pousser directement sur `master`, `develop` ou `arch/*`. Ne jamais merger vers `master` ou `arch/*`. Pas de `--force`.**
 
 PR : une spec = une PR, idéalement < 400 lignes. Si plus, proposer de découper la spec.
 
