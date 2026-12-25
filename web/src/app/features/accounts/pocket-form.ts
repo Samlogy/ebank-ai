@@ -21,6 +21,12 @@ const FIELD_BY_API_NAME: Partial<Record<string, keyof typeof EMPTY>> = {
   'goalAmount.amount': 'goal',
 };
 
+const FAILURES: Partial<Record<string, string>> = {
+  POCKET_NAME_TAKEN: 'Une pocket porte déjà ce nom.',
+  POCKET_LIMIT_REACHED: 'Vous avez atteint le nombre maximal de pockets pour ce compte.',
+  ACCOUNT_NOT_ACTIVE: "Ce compte n'est plus actif.",
+};
+
 /** L'objectif reste une chaîne : seule la virgule française devient un point. */
 export function toRequest(model: typeof EMPTY): CreatePocketRequest {
   const amount = model.goal.replace(/\s/g, '').replace(',', '.');
@@ -41,6 +47,8 @@ export class PocketForm {
 
   readonly accountId = input.required<string>();
   readonly created = output<Pocket>();
+  /** Code d'erreur de l'API, s'il y en a un. */
+  readonly refused = output<string | undefined>();
 
   protected readonly failure = signal('');
 
@@ -78,27 +86,20 @@ export class PocketForm {
 
   private explain(error: unknown): TreeValidationResult {
     const problem = problemOf(error);
-    if (problem?.code === 'POCKET_NAME_TAKEN') {
-      return [
-        {
-          kind: 'server',
-          message: 'Une pocket porte déjà ce nom.',
-          fieldTree: this.form.name,
-        },
-      ];
-    }
+    this.refused.emit(problem?.code);
     const fieldErrors = (problem?.errors ?? []).flatMap(({ field, message }) => {
       const name = FIELD_BY_API_NAME[field];
       return name ? [{ kind: 'server', message, fieldTree: this.form[name] }] : [];
     });
     if (fieldErrors.length > 0) {
+      fieldErrors[0].fieldTree().focusBoundControl();
       return fieldErrors;
     }
-    this.failure.set(
-      problem?.code === 'POCKET_LIMIT_REACHED'
-        ? 'Vous avez atteint le nombre maximal de pockets pour ce compte.'
-        : 'La création a échoué. Veuillez réessayer.',
-    );
+    this.failure.set(FAILURES[problem?.code ?? ''] ?? 'La création a échoué. Veuillez réessayer.');
+    if (problem?.code === 'POCKET_NAME_TAKEN') {
+      // Pas une erreur de champ : elle bloquerait l'envoi même une fois le nom redevenu libre.
+      this.form.name().focusBoundControl();
+    }
     return undefined;
   }
 }

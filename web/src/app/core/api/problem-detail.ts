@@ -7,7 +7,10 @@ export interface ProblemDetail {
   readonly errors?: readonly { readonly field: string; readonly message: string }[];
 }
 
-/** `null` si l'erreur ne vient pas de l'API (réseau, proxy…). */
+/** `null` si la réponse ne vient pas de l'API : coupure réseau, page d'erreur d'un proxy… */
 export function problemOf(error: unknown): ProblemDetail | null {
-  return error instanceof HttpErrorResponse ? (error.error as ProblemDetail | null) : null;
+  const body: unknown = error instanceof HttpErrorResponse ? error.error : null;
+  return typeof body === 'object' && body !== null && 'code' in body
+    ? (body as ProblemDetail)
+    : null;
 }

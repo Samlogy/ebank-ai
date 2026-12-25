@@ -58,6 +58,15 @@ function text(selector = ''): string {
   return (element?.textContent ?? '').replace(/\s+/g, ' ');
 }
 
+/** jsdom ne connaît pas `Blob.text()`. */
+function readText(blob: Blob): Promise<string> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.readAsText(blob);
+  });
+}
+
 function button(label: string): HTMLButtonElement | undefined {
   return [...page.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
 }
@@ -133,11 +142,17 @@ describe('AccountList', () => {
 });
 
 describe('AccountDetail', () => {
-  const writeText = vi.fn();
+  const write = vi.fn();
 
   beforeEach(() => {
-    writeText.mockReset().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    write.mockReset().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { write }, configurable: true });
+    vi.stubGlobal(
+      'ClipboardItem',
+      class {
+        constructor(readonly content: Record<string, Promise<Blob>>) {}
+      },
+    );
     fixture = TestBed.createComponent(AccountDetail);
     fixture.componentRef.setInput('id', 'a1');
     page = fixture.nativeElement as HTMLElement;
@@ -160,13 +175,16 @@ describe('AccountDetail', () => {
     await answer(`${URL}/a1`, checking);
     backend.expectNone(`${URL}/a1/rib`);
     await click('Copier le RIB');
+    // Avant la réponse du serveur : Safari l'exige.
+    expect(write).toHaveBeenCalledOnce();
     await answer(`${URL}/a1/rib`, {
       holder: 'Alice Martin',
       iban: 'FR7630006000011234567890189',
       bic: 'NOVAFRPPXXX',
       bankName: 'NovaBank',
     });
-    expect(writeText).toHaveBeenCalledExactlyOnceWith(
+    const copied = await write.mock.calls[0][0][0].content['text/plain'];
+    expect(await readText(copied)).toBe(
       'Titulaire : Alice Martin\nIBAN : FR76 3000 6000 0112 3456 7890 189\nBIC : NOVAFRPPXXX\nBanque : NovaBank',
     );
     expect(text('[role=status]')).toContain('RIB copié');
@@ -174,7 +192,7 @@ describe('AccountDetail', () => {
   });
 
   it('should say so when the browser refuses the clipboard', async () => {
-    writeText.mockRejectedValue(new Error('denied'));
+    write.mockRejectedValue(new Error('denied'));
     await answer(`${URL}/a1`, checking);
     await click('Copier le RIB');
     await answer(`${URL}/a1/rib`, { holder: 'A', iban: 'FR76', bic: 'B', bankName: 'N' });
@@ -213,7 +231,7 @@ describe('AccountDetail', () => {
   });
 
   it.each([
-    [{ code: 'POCKET_NAME_TAKEN' }, '#pocket-name-error', 'porte déjà ce nom'],
+    [{ code: 'POCKET_NAME_TAKEN' }, '[role=alert]', 'porte déjà ce nom'],
     [
       { code: 'VALIDATION_ERROR', errors: [{ field: 'goalAmount.amount', message: 'refusé' }] },
       '#pocket-goal-error',
@@ -227,6 +245,41 @@ describe('AccountDetail', () => {
     await click('Créer la pocket');
     await answer(`${URL}/a1/pockets`, body, 409);
     expect(text(selector)).toContain(message);
+  });
+
+  it('should accept a name again once the pocket using it is closed', async () => {
+    await answer(`${URL}/a1`, checking);
+    await fill('pocket-name', 'Vacances');
+    await click('Créer la pocket');
+    await answer(`${URL}/a1/pockets`, { code: 'POCKET_NAME_TAKEN' }, 409);
+    await click('Clôturer');
+    await answer(`${URL}/a1/pockets/p1/close`, { ...pocket, status: 'CLOSED' });
+    await answer(`${URL}/a1`, { ...checking, pockets: [] });
+    await click('Créer la pocket');
+    await answer(`${URL}/a1/pockets`, { ...pocket, id: 'p2' });
+    await answer(`${URL}/a1`, checking);
+    expect(text('[role=status]')).toContain('créée');
+  });
+
+  it('should remove the form when the account was frozen meanwhile', async () => {
+    await answer(`${URL}/a1`, checking);
+    await fill('pocket-name', 'A');
+    await click('Créer la pocket');
+    await answer(`${URL}/a1/pockets`, { code: 'ACCOUNT_NOT_ACTIVE' }, 422);
+    await answer(`${URL}/a1`, { ...checking, status: 'FROZEN' });
+    expect(page.querySelector('form')).toBeNull();
+    expect(text()).toContain("n'est pas actif");
+  });
+
+  it('should report a loading failure, a retry, then a failed closing', async () => {
+    await answer(`${URL}/a1`, null, 500);
+    expect(text('[role=alert]')).toContain("n'a pas pu être chargé");
+    await click('Réessayer');
+    await answer(`${URL}/a1`, checking);
+    await click('Clôturer');
+    await answer(`${URL}/a1/pockets/p1/close`, null, 500);
+    expect(text('[role=alert]')).toContain('clôture a échoué');
+    expect(button('Clôturer')?.disabled).toBe(false);
   });
 
   it('AC10 should close a pocket and refresh the account', async () => {
@@ -258,5 +311,26 @@ describe('AccountDetail', () => {
     await answer(`${URL}/a1`, { ...checking, status: 'FROZEN' });
     expect(page.querySelector('form')).toBeNull();
     expect(text()).toContain("n'est pas actif");
+  });
+});
+
+describe('access denied', () => {
+  it.each([
+    ['CUSTOMER_NOT_ACTIVE', "n'est pas actif"],
+    ['ACCESS_DENIED', 'réservée aux clients'],
+  ])('should explain %s without offering to retry', async (code, message) => {
+    for (const type of [AccountList, AccountDetail]) {
+      const created = TestBed.createComponent<AccountList | AccountDetail>(type);
+      fixture = created;
+      if (type === AccountDetail) {
+        created.componentRef.setInput('id', 'a1');
+      }
+      page = created.nativeElement as HTMLElement;
+      created.detectChanges();
+      await answer(type === AccountDetail ? `${URL}/a1` : URL, { code }, 403);
+      expect(text('[role=alert]')).toContain(message);
+      expect(button('Réessayer')).toBeUndefined();
+      created.destroy();
+    }
   });
 });

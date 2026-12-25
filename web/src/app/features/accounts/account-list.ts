@@ -1,10 +1,10 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { problemOf } from '../../core/api/problem-detail';
 import { MoneyPipe } from '../../shared/money.pipe';
 import { ACCOUNT_TYPE_LABELS } from './account';
-import { AccountsService } from './accounts.service';
+import { AccountsService, accessDenied } from './accounts.service';
 
 @Component({
   selector: 'app-account-list',
@@ -17,6 +17,7 @@ export class AccountList {
 
   protected readonly typeLabels = ACCOUNT_TYPE_LABELS;
   protected readonly accounts = this.service.list();
+  protected readonly denied = computed(() => accessDenied(this.accounts.error()));
   protected readonly opening = signal(false);
   protected readonly notice = signal('');
   protected readonly failure = signal('');

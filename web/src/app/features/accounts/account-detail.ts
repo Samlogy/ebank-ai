@@ -6,7 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { problemOf } from '../../core/api/problem-detail';
 import { MoneyPipe } from '../../shared/money.pipe';
 import { ACCOUNT_TYPE_LABELS, Pocket, Rib } from './account';
-import { AccountsService } from './accounts.service';
+import { AccountsService, accessDenied } from './accounts.service';
 import { PocketForm } from './pocket-form';
 
 @Component({
@@ -30,14 +30,21 @@ export class AccountDetail {
     // 400 : identifiant mal formé dans l'adresse.
     return error instanceof HttpErrorResponse && [400, 404].includes(error.status);
   });
+  protected readonly denied = computed(() => accessDenied(this.account.error()));
   protected readonly busy = signal(false);
   protected readonly notice = signal('');
   protected readonly failure = signal('');
 
   protected copyRib(): Promise<void> {
     return this.run('Le RIB n’a pas pu être copié.', async () => {
-      const rib = await firstValueFrom(this.service.rib(this.id()));
-      await this.document.defaultView!.navigator.clipboard.writeText(ribText(rib));
+      const text = firstValueFrom(this.service.rib(this.id())).then(
+        (rib) => new Blob([ribText(rib)], { type: 'text/plain' }),
+      );
+      // Safari n'autorise la copie que pendant le clic : on écrit tout de suite, le texte suivra.
+      const written = this.document.defaultView!.navigator.clipboard.write([
+        new ClipboardItem({ 'text/plain': text }),
+      ]);
+      await Promise.all([text, written]);
       this.notice.set('RIB copié.');
     });
   }
@@ -46,6 +53,14 @@ export class AccountDetail {
     this.failure.set('');
     this.notice.set(`Pocket « ${pocket.name} » créée.`);
     this.account.reload();
+  }
+
+  protected pocketRefused(code: string | undefined): void {
+    this.notice.set('');
+    if (code === 'ACCOUNT_NOT_ACTIVE') {
+      // Gelé pendant que la page était ouverte : le compte rechargé retire le formulaire.
+      this.account.reload();
+    }
   }
 
   protected closePocket(pocket: Pocket): Promise<void> {

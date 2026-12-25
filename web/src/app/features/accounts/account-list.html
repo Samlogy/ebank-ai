@@ -11,7 +11,9 @@
   <p role="alert">{{ failure() }}</p>
 }
 
-@if (accounts.error()) {
+@if (denied()) {
+  <p role="alert">{{ denied() }}</p>
+} @else if (accounts.error()) {
   <p role="alert">Vos comptes n'ont pas pu être chargés.</p>
   <button type="button" (click)="accounts.reload()">Réessayer</button>
 } @else if (accounts.hasValue()) {
