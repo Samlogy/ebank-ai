@@ -10,7 +10,7 @@ import { BrowserNavigation, LOGIN_URL } from './core/auth/browser-navigation';
 describe('appConfig', () => {
   const goTo = vi.fn();
 
-  async function start(status: number, body: object | null): Promise<string> {
+  async function start(status: number, body: object | null, url = '/dashboard'): Promise<string> {
     goTo.mockReset();
     TestBed.configureTestingModule({
       providers: [
@@ -23,7 +23,7 @@ describe('appConfig', () => {
     backend.expectOne('/api/v1/me').flush(body, { status, statusText: 'x' });
     await TestBed.inject(ApplicationInitStatus).donePromise;
     const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl('/dashboard').catch(() => undefined);
+    await harness.navigateByUrl(url).catch(() => undefined);
     return harness.fixture.nativeElement.textContent;
   }
 
@@ -35,6 +35,16 @@ describe('appConfig', () => {
 
   it('AC2 should protect the dashboard from anonymous visitors', async () => {
     expect(await start(401, null)).not.toContain('Bonjour');
+    expect(goTo).toHaveBeenCalledExactlyOnceWith(LOGIN_URL);
+  });
+
+  it('AC8 should open the profile page for a connected customer', async () => {
+    const user = { id: '1', username: 'alice', email: 'a@example.test', roles: ['CUSTOMER'] };
+    expect(await start(200, user, '/profile')).toContain('Mon profil');
+  });
+
+  it('AC8 should protect the profile page from anonymous visitors', async () => {
+    expect(await start(401, null, '/profile')).not.toContain('Mon profil');
     expect(goTo).toHaveBeenCalledExactlyOnceWith(LOGIN_URL);
   });
 

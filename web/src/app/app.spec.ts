@@ -55,6 +55,14 @@ describe('App', () => {
     expect(page.querySelector('[role=alert]')?.textContent).toContain('déconnexion a échoué');
   });
 
+  it.each([
+    ['CUSTOMER' as const, true],
+    ['ADVISOR' as const, false],
+  ])('should offer the profile page to %s: %s', async (role, visible) => {
+    user.set({ id: '1', username: 'x', email: 'x@example.test', roles: [role] });
+    expect((await render()).querySelector('a[href="/profile"]') !== null).toBe(visible);
+  });
+
   it('AC3 should greet the user on the dashboard', async () => {
     user.set({ id: '1', username: 'alice', email: 'a@example.test', roles: ['CUSTOMER'] });
     const harness = await RouterTestingHarness.create('/dashboard');

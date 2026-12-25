@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth/auth.service';
 
@@ -10,6 +10,7 @@ import { AuthService } from './core/auth/auth.service';
 })
 export class App {
   protected readonly auth = inject(AuthService);
+  protected readonly isCustomer = computed(() => !!this.auth.user()?.roles.includes('CUSTOMER'));
   protected readonly logoutFailed = signal(false);
 
   protected logout(): void {

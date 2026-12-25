@@ -1,0 +1,80 @@
+<h1>Mon profil</h1>
+
+<!-- Toujours présent : un lecteur d'écran n'annonce que les changements d'une zone existante. -->
+<p role="status">
+  @if (saved()) {
+    Votre profil a été mis à jour.
+  } @else if (!loadError() && !profile.hasValue()) {
+    Chargement de votre profil…
+  }
+</p>
+
+@if (loadError(); as message) {
+  <p role="alert">{{ message }}</p>
+  @if (!forbidden()) {
+    <button type="button" (click)="profile.reload()">Réessayer</button>
+  }
+} @else if (profile.hasValue()) {
+  @let customer = profile.value();
+  @if (customer.status !== 'ACTIVE') {
+    <p role="alert">
+      Votre profil client est {{ customer.status === 'CLOSED' ? 'clôturé' : 'suspendu' }}. Il ne
+      peut pas être modifié.
+    </p>
+  }
+  @if (editing()) {
+    <form [formRoot]="form">
+      @for (field of fields; track field.name) {
+        @let state = form[field.name]();
+        @let invalid = state.touched() && state.invalid();
+        <label [for]="field.name">{{ field.label }}</label>
+        <input
+          type="text"
+          [id]="field.name"
+          [autocomplete]="field.autocomplete"
+          [formField]="form[field.name]"
+          [attr.aria-invalid]="invalid"
+          [attr.aria-describedby]="invalid ? field.name + '-error' : null"
+        />
+        @if (invalid) {
+          <p class="error" [id]="field.name + '-error'">{{ state.errors()[0]?.message }}</p>
+        }
+      }
+      @if (saveError(); as message) {
+        <p role="alert">{{ message }}</p>
+      }
+      <button type="submit" [disabled]="form().submitting()">Enregistrer</button>
+      <button type="button" [disabled]="form().submitting()" (click)="close()">Annuler</button>
+    </form>
+  } @else {
+    <dl>
+      <dt>Nom</dt>
+      <dd>{{ customer.firstName }} {{ customer.lastName ?? 'Non renseigné' }}</dd>
+      <dt>Identifiant</dt>
+      <dd>{{ customer.username }}</dd>
+      <dt>Email</dt>
+      <dd>{{ customer.email }}</dd>
+      <dt>Téléphone</dt>
+      <dd>{{ customer.phone ?? 'Non renseigné' }}</dd>
+      <dt>Adresse</dt>
+      <dd>
+        @if (customer.address; as address) {
+          {{ address.line1 }}<br />
+          @if (address.line2) {
+            {{ address.line2 }}<br />
+          }
+          {{ address.postalCode }} {{ address.city }} ({{ address.country }})
+        } @else {
+          Non renseignée
+        }
+      </dd>
+      <dt>Client depuis le</dt>
+      <dd>{{ customer.createdAt | date: 'dd/MM/yyyy' }}</dd>
+    </dl>
+    @if (customer.status === 'ACTIVE') {
+      <button #editButton type="button" (click)="edit(customer)">Modifier</button>
+    }
+  }
+}
+
+<p><a [href]="accountConsoleUrl">Gérer mon mot de passe / MFA</a></p>

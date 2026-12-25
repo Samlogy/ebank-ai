@@ -133,7 +133,13 @@
       ],
       "realmRoles": [
         "CUSTOMER"
-      ]
+      ],
+      "clientRoles": {
+        "account": [
+          "manage-account",
+          "view-profile"
+        ]
+      }
     },
     {
       "username": "bob",
@@ -151,7 +157,13 @@
       ],
       "realmRoles": [
         "CUSTOMER"
-      ]
+      ],
+      "clientRoles": {
+        "account": [
+          "manage-account",
+          "view-profile"
+        ]
+      }
     },
     {
       "username": "carla",
@@ -169,7 +181,13 @@
       ],
       "realmRoles": [
         "ADVISOR"
-      ]
+      ],
+      "clientRoles": {
+        "account": [
+          "manage-account",
+          "view-profile"
+        ]
+      }
     }
   ]
 }
