@@ -39,6 +39,13 @@ class CustomerTest {
     }
 
     @Test
+    void shouldFallBackToUsernameWhenTheNameIsUnknown() {
+        assertThat(customer.displayName()).isEqualTo("Alice Martin");
+        assertThat(Customer.register("id", "alice", null, null, "Martin").displayName()).isEqualTo("Martin");
+        assertThat(Customer.register("id", "alice", null, null, null).displayName()).isEqualTo("alice");
+    }
+
+    @Test
     void shouldTreatBlankSecondLineAsAbsent() {
         assertThat(new Address("1 rue de la Paix", " ", "75002", "Paris", "FR")).isEqualTo(PARIS);
     }

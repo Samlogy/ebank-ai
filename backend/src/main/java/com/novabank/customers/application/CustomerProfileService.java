@@ -1,5 +1,6 @@
 package com.novabank.customers.application;
 
+import com.novabank.customers.api.CustomerDirectory;
 import com.novabank.customers.api.events.CustomerProfileUpdated;
 import com.novabank.customers.domain.Address;
 import com.novabank.customers.domain.Customer;
@@ -13,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class CustomerProfileService {
+public class CustomerProfileService implements CustomerDirectory {
 
     private static final Logger log = LoggerFactory.getLogger(CustomerProfileService.class);
 
@@ -28,6 +29,12 @@ public class CustomerProfileService {
     @Transactional(readOnly = true)
     public Customer get(UUID customerId) {
         return customers.findById(customerId).orElseThrow();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String displayNameOf(UUID customerId) {
+        return get(customerId).displayName();
     }
 
     /** {@code null} laisse le champ inchangé. */
