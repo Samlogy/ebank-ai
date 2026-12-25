@@ -125,7 +125,7 @@ cd web && npx ng test --watch=false          # tests web
 4. Commits **Conventional Commits** : `feat(accounts): create pocket (SPEC-003)`.
 5. Mettre la spec en statut **In Review**, cocher les critères faits.
 6. `git push -u origin HEAD` puis `gh pr create --base develop`.
-7. **Ne jamais merger soi-même. Ne jamais pousser sur `main`, `develop` ou `arch/*`. Pas de `--force`.**
+7. **Ne jamais merger soi-même. Ne jamais pousser sur `master`, `develop` ou `arch/*`. Pas de `--force`.**
 
 PR : une spec = une PR, idéalement < 400 lignes. Si plus, proposer de découper la spec.
 

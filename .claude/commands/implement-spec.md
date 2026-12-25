@@ -35,6 +35,6 @@ Implémente la spec **$ARGUMENTS** en suivant strictement `CLAUDE.md`.
 11. **Résumé final** : lien de la PR, AC couverts, décisions prises, points à relire en priorité, dette éventuelle.
 
 ## Interdits
-- Merger, pousser sur `develop` / `main` / `arch/*`, `--force`.
+- Merger, pousser sur `develop` / `master` / `arch/*`, `--force`.
 - Modifier une migration Flyway déjà mergée.
 - Ajouter une dépendance ou un service Docker sans demander.

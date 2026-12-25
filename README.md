@@ -233,7 +233,7 @@ flowchart LR
     GH -- "image" --> REG[("Registre")]
     GIT["repo infra<br/>(Helm values)"] --> ARGO["ArgoCD"]
     ARGO --> STG["staging<br/>namespace K3s<br/>← develop"]
-    ARGO --> PRD["prod<br/>namespace K3s<br/>← main"]
+    ARGO --> PRD["prod<br/>namespace K3s<br/>← master"]
     REG --> ARGO
 ```
 
@@ -241,7 +241,7 @@ flowchart LR
 |---|---|---|
 | dev | Docker Compose (profils `core`, `obs`, `storage`, `events`, `rtc`) | poste local |
 | staging | K3s, namespace `staging` | `develop` via ArgoCD |
-| prod | K3s, namespace `prod` | `main` via ArgoCD |
+| prod | K3s, namespace `prod` | `master` via ArgoCD |
 
 ---
 
