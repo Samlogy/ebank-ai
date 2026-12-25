@@ -106,6 +106,9 @@ Schéma `accounts` :
 - **Sens de dépendance** : `accounts` appelle `ledger.api`, jamais l'inverse (pas de cycle, CLAUDE.md §3). Le compte ledger est ouvert par `openLedgerAccount(ownerType, ownerId, currency)` dans la même transaction que le compte ou la pocket.
 - Le compte courant n'est ouvert qu'à l'inscription : `POST /accounts` n'accepte que `SAVINGS`.
 - Libellé : 60 caractères au maximum. Un champ non modifiable dans un `PATCH` est refusé (`400 FIELD_NOT_EDITABLE`).
+- **IBAN masqué et numéros séquentiels** : les 4 derniers caractères suffisent à retrouver l'IBAN complet. L'IBAN masqué n'est donc montré qu'au titulaire et n'apparaît pas dans les journaux. À régler avant de l'afficher à un autre client (SPEC-005, SPEC-006).
+- Le bouchon n'enregistre rien : les comptes ouverts avant SPEC-004 n'auront pas de compte dans le vrai ledger. Recréer la base locale à ce moment-là.
+- Le compte courant s'ouvre en asynchrone : le premier `GET /accounts` d'un nouveau client peut être vide.
 - `GET /accounts` : un seul appel groupé `balancesOf` (pas de N+1).
 
 ## 8. Exigences non fonctionnelles

@@ -108,7 +108,8 @@ public class AccountService {
         Iban iban = Iban.french(BANK_CODE, BRANCH_CODE, accounts.nextAccountNumber());
         Account account = accounts.save(Account.open(id, customerId, type, iban, ledgerAccountId));
         events.publishEvent(new AccountOpened(id, customerId, type.name(), account.openedAt()));
-        log.info("Compte ouvert : id={}, type={}, iban={}", id, type, iban.masked());
+        // Pas d'IBAN, même masqué : les numéros se suivent, 4 caractères suffiraient à retrouver le compte.
+        log.info("Compte ouvert : id={}, type={}", id, type);
         return account;
     }
 

@@ -25,10 +25,13 @@ import com.novabank.TestUsers;
 import com.novabank.TestcontainersConfiguration;
 import com.novabank.accounts.application.AccountService;
 import com.novabank.accounts.domain.Iban;
+import com.novabank.ledger.api.LedgerCommands;
+import com.novabank.ledger.api.LedgerOwnerType;
 import com.novabank.ledger.api.LedgerQueries;
 import com.novabank.shared.api.Money;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Currency;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -77,6 +80,10 @@ class AccountsIntegrationTest {
     @MockitoSpyBean
     LedgerQueries ledger;
 
+    /** Même objet que {@link #ledger}, vu par son autre interface. */
+    @Autowired
+    LedgerCommands ledgerCommands;
+
     private final String alice = "sub-" + UUID.randomUUID();
     private final String bob = "sub-" + UUID.randomUUID();
 
@@ -94,7 +101,9 @@ class AccountsIntegrationTest {
         assertThat(new Iban(iban).value()).isEqualTo(iban);
         assertThat(audited("AccountOpened", alice)).singleElement().asString().contains(accountId)
                 .doesNotContain(iban);
-        assertThat(output).doesNotContain(iban);
+        assertThat(output).contains(accountId).doesNotContain(iban, new Iban(iban).masked());
+        verify(ledgerCommands).openLedgerAccount(LedgerOwnerType.CUSTOMER_ACCOUNT, UUID.fromString(accountId),
+                Currency.getInstance("EUR"));
     }
 
     @Test
@@ -156,8 +165,10 @@ class AccountsIntegrationTest {
         String bobAccountId = checkingAccount(bob);
         openSavings(alice).andExpect(status().isCreated());
         clearInvocations(ledger);
-        doAnswer(call -> call.<Set<UUID>>getArgument(0).stream()
-                .collect(Collectors.toMap(Function.identity(), id -> Money.of("1250.5", "EUR"))))
+        UUID checkingLedgerId = jdbc.sql("select ledger_account_id from accounts.account where id = ?")
+                .param(UUID.fromString(accountId)).query(UUID.class).single();
+        doAnswer(call -> call.<Set<UUID>>getArgument(0).stream().collect(Collectors.toMap(Function.identity(),
+                id -> Money.of(id.equals(checkingLedgerId) ? "1250.5" : "30", "EUR"))))
                 .when(ledger).balancesOf(anySet());
 
         list(alice).andExpect(jsonPath("$.length()").value(2))
@@ -165,6 +176,8 @@ class AccountsIntegrationTest {
                 .andExpect(jsonPath("$[0].mainBalance.amount").value("1250.50"))
                 .andExpect(jsonPath("$[0].mainBalance.currency").value("EUR"))
                 .andExpect(jsonPath("$[0].totalBalance.amount").value("1250.50"))
+                .andExpect(jsonPath("$[1].type").value("SAVINGS"))
+                .andExpect(jsonPath("$[1].mainBalance.amount").value("30.00"))
                 .andExpect(jsonPath("$[?(@.id == '" + bobAccountId + "')]").isEmpty());
 
         verify(ledger, times(1)).balancesOf(anySet());
@@ -181,7 +194,9 @@ class AccountsIntegrationTest {
                     .andExpect(jsonPath("$.code").value("ACCOUNT_NOT_FOUND"));
         }
         rename(alice, bobAccount, "{\"label\":\"Volé\"}").andExpect(status().isNotFound());
-        assertThat(audited("RibViewed", bob, 0)).isEmpty();
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).until(() -> jdbc.sql(
+                        "select count(*) from audit.audit_event where type = 'RibViewed' and actor_id in (?, ?)")
+                .params(customerId(alice), customerId(bob)).query(Integer.class).single() == 0);
     }
 
     @Test
@@ -279,14 +294,10 @@ class AccountsIntegrationTest {
     }
 
     private List<String> audited(String type, String subject) {
-        return audited(type, subject, 1);
-    }
-
-    private List<String> audited(String type, String subject, int expected) {
         UUID actor = customerId(subject);
         return await().atMost(Duration.ofSeconds(5)).until(
                 () -> jdbc.sql("select payload::text from audit.audit_event where type = ? and actor_id = ?")
                         .params(type, actor).query(String.class).list(),
-                rows -> rows.size() >= expected);
+                rows -> !rows.isEmpty());
     }
 }

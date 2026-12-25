@@ -64,6 +64,7 @@ class AccountController {
     @ApiResponse(responseCode = "200", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "Validation ou FIELD_NOT_EDITABLE", content = @Content)
     @ApiResponse(responseCode = "404", description = "ACCOUNT_NOT_FOUND", content = @Content)
+    @ApiResponse(responseCode = "409", description = "CONCURRENT_UPDATE", content = @Content)
     AccountDto rename(@CurrentCustomer UUID customerId, @PathVariable UUID accountId,
             @Valid @RequestBody RenameAccountRequest request) {
         FieldNotEditableException.throwIfAny(request.notEditable().keySet());
