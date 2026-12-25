@@ -22,3 +22,6 @@ web/.angular/
 
 # Claude Code (réglages personnels)
 .claude/settings.local.json
+
+# Généré par Spring Modulith quand l'IDE compile depuis la racine
+/build/
