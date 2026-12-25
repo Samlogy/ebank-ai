@@ -1,11 +1,7 @@
 package com.novabank.shared.infrastructure.security;
 
 import jakarta.servlet.DispatcherType;
-import java.util.List;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientProperties;
-import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientPropertiesMapper;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -13,12 +9,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.authority.mapping.GrantedAuthoritiesMapper;
 import org.springframework.security.oauth2.client.oidc.web.logout.OidcClientInitiatedLogoutSuccessHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
-import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
-import org.springframework.security.oauth2.client.registration.SupplierClientRegistrationRepository;
-import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
@@ -91,25 +83,6 @@ class SecurityConfiguration {
                         .accessDeniedHandler(
                                 (request, response, ex) -> errors.resolveException(request, response, null, ex)))
                 .build();
-    }
-
-    /**
-     * Découverte OIDC paresseuse : le backend démarre même si Keycloak n'est pas encore prêt,
-     * et {@code end_session_endpoint} reste disponible pour le logout.
-     */
-    @Bean
-    ClientRegistrationRepository clientRegistrationRepository(OAuth2ClientProperties properties) {
-        return new SupplierClientRegistrationRepository(() -> new InMemoryClientRegistrationRepository(
-                List.copyOf(new OAuth2ClientPropertiesMapper(properties).asClientRegistrations().values())));
-    }
-
-    @Bean
-    GrantedAuthoritiesMapper keycloakAuthoritiesMapper() {
-        return authorities -> authorities.stream()
-                .filter(OidcUserAuthority.class::isInstance)
-                .map(OidcUserAuthority.class::cast)
-                .flatMap(authority -> KeycloakRoles.fromClaims(authority.getIdToken().getClaims()).stream())
-                .collect(Collectors.toSet());
     }
 
     /**

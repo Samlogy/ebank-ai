@@ -59,6 +59,9 @@ services:
       KC_HEALTH_ENABLED: "true"
       KC_HOSTNAME: localhost
       JAVA_OPTS_KC_HEAP: "-XX:MaxRAMPercentage=70"
+    labels:
+      # Le backend n'attend pas ce service pour démarrer (découverte OIDC à la première connexion)
+      org.springframework.boot.readiness-check.tcp.disable: true
     ports: ["8180:8180"]
     volumes:
       - ./infra/keycloak:/opt/keycloak/data/import:ro
