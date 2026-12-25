@@ -16,10 +16,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Base64;
-import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -35,11 +39,10 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
-import org.springframework.security.oauth2.jwt.BadJwtException;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 // Vrai serveur embarqué : sinon Boot ignore server.servlet.session.cookie.* et le cookie testé est factice.
@@ -50,7 +53,12 @@ class SecurityIntegrationTest {
 
     private static final SimpleGrantedAuthority CUSTOMER = new SimpleGrantedAuthority("ROLE_CUSTOMER");
 
-    private static final String VALID_TOKEN = "valid-token";
+    private static final TestIssuer ISSUER = TestIssuer.INSTANCE;
+
+    @DynamicPropertySource
+    static void issuer(DynamicPropertyRegistry registry) {
+        registry.add("novabank.keycloak.issuer-uri", ISSUER::uri);
+    }
 
     @Autowired
     MockMvc mvc;
@@ -145,19 +153,31 @@ class SecurityIntegrationTest {
 
     @Test
     void AC6_shouldAcceptBearerJwt() throws Exception {
-        mvc.perform(get("/api/v1/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + VALID_TOKEN))
+        mvc.perform(get("/api/v1/me").header(HttpHeaders.AUTHORIZATION, "Bearer "
+                        + ISSUER.token(ISSUER.uri(), "ebank-api", Instant.now().plusSeconds(300))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("alice"))
                 .andExpect(jsonPath("$.roles[0]").value("CUSTOMER"))
                 .andExpect(cookie().doesNotExist("SESSION"));
     }
 
-    @Test
-    void AC6_shouldRejectInvalidBearerJwt() throws Exception {
-        mvc.perform(get("/api/v1/me").header(HttpHeaders.AUTHORIZATION, "Bearer forged"))
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("rejectedTokens")
+    void AC6_shouldRejectInvalidBearerJwt(String reason, String token) throws Exception {
+        mvc.perform(get("/api/v1/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("invalid_token")))
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    static Stream<Arguments> rejectedTokens() {
+        Instant later = Instant.now().plusSeconds(300);
+        return Stream.of(
+                Arguments.of("illisible", "forged"),
+                Arguments.of("signature", ISSUER.forgedToken()),
+                Arguments.of("audience", ISSUER.token(ISSUER.uri(), "account", later)),
+                Arguments.of("issuer", ISSUER.token("https://evil.test", "ebank-api", later)),
+                Arguments.of("expiré", ISSUER.token(ISSUER.uri(), "ebank-api", Instant.now().minusSeconds(600))));
     }
 
     @Test
@@ -196,21 +216,6 @@ class SecurityIntegrationTest {
     /** Évite de dépendre d'un Keycloak démarré : seules les métadonnées du fournisseur sont simulées. */
     @TestConfiguration(proxyBeanMethods = false)
     static class KeycloakStub {
-
-        @Bean
-        @Primary
-        JwtDecoder stubJwtDecoder() {
-            return token -> {
-                if (!VALID_TOKEN.equals(token)) {
-                    throw new BadJwtException("signature invalide");
-                }
-                return Jwt.withTokenValue(token).header("alg", "RS256").subject("alice-id")
-                        .claim("azp", "ebank-mobile")
-                        .claim("preferred_username", "alice").claim("email", "alice@example.test")
-                        .claim("realm_access", Map.of("roles", List.of("CUSTOMER", "offline_access")))
-                        .build();
-            };
-        }
 
         @Bean
         @Primary

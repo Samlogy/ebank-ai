@@ -45,17 +45,31 @@ class ArchitectureTest {
                 .check(CLASSES);
     }
 
+    @Test
+    void classesShouldLiveInOneOfTheFourLayers() {
+        noClasses().that().doNotHaveSimpleName("EbankApplication").and().doNotHaveSimpleName("package-info")
+                .should().resideOutsideOfPackages(ROOT + ".*.api..", ROOT + ".*.application..",
+                        ROOT + ".*.domain..", ROOT + ".*.infrastructure..")
+                .check(CLASSES);
+    }
+
     /** {@code shared.api} reste permis : c'est le noyau partagé (Money). */
     @ParameterizedTest
     @ValueSource(strings = {"shared", "customers", "accounts", "ledger", "payments", "transactions", "cards",
             "conversations", "ai", "notifications", "documents", "analytics", "audit"})
     void domainShouldNotDependOnApiNorInfrastructure(String module) {
         String base = ROOT + "." + module;
-        noClasses().that().resideInAPackage(base + ".domain..")
+        noClasses().that().resideInAPackage(ROOT + ".*.domain..")
                 .should().dependOnClassesThat()
-                .resideInAnyPackage(base + ".api..", base + ".infrastructure..")
+                .resideInAnyPackage(forbidden(module, base))
                 .allowEmptyShould(true)
                 .check(CLASSES);
+    }
+
+    private static String[] forbidden(String module, String base) {
+        return "shared".equals(module)
+                ? new String[] {base + ".infrastructure.."}
+                : new String[] {base + ".api..", base + ".infrastructure.."};
     }
 
     @Test

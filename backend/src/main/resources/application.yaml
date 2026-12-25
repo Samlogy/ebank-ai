@@ -1,6 +1,9 @@
 spring:
   application:
     name: ebank
+  config:
+    # Même .env que Docker Compose, pour que les secrets partagés ne divergent pas.
+    import: optional:file:../.env[.properties]
   docker:
     compose:
       file: ../compose.yaml
@@ -24,6 +27,8 @@ spring:
             client-id: ebank-bff
             client-secret: ${EBANK_BFF_CLIENT_SECRET:ebank-bff-dev-secret}
             authorization-grant-type: authorization_code
+            # Fixe : derrière le proxy Angular, l'en-tête Host vaudrait localhost:4200, refusé par Keycloak.
+            redirect-uri: ${BFF_BASE_URL:http://localhost:8080}/login/oauth2/code/keycloak
             scope: openid, profile, email
         provider:
           keycloak:

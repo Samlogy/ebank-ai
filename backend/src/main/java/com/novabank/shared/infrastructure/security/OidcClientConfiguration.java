@@ -10,6 +10,8 @@ import org.springframework.security.core.authority.mapping.GrantedAuthoritiesMap
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.SupplierClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
 
 /** Séparée de SecurityConfiguration : Spring MVC a besoin de ces beans pendant que celle-ci se construit. */
@@ -24,6 +26,12 @@ class OidcClientConfiguration {
     ClientRegistrationRepository clientRegistrationRepository(OAuth2ClientProperties properties) {
         return new SupplierClientRegistrationRepository(() -> new InMemoryClientRegistrationRepository(
                 List.copyOf(new OAuth2ClientPropertiesMapper(properties).asClientRegistrations().values())));
+    }
+
+    /** Tokens liés à la session Redis : ils disparaissent au logout, au lieu de rester en mémoire du processus. */
+    @Bean
+    OAuth2AuthorizedClientRepository authorizedClientRepository() {
+        return new HttpSessionOAuth2AuthorizedClientRepository();
     }
 
     @Bean

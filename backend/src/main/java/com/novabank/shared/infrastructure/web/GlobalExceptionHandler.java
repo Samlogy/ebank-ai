@@ -14,6 +14,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /** Toutes les erreurs API sortent en ProblemDetail (RFC 9457) avec une propriété {@code code} stable. */
@@ -59,6 +60,13 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         ex.getBody().setProperty("code", "VALIDATION_ERROR");
         return super.handleMethodArgumentNotValid(ex, headers, status, request);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleHandlerMethodValidationException(HandlerMethodValidationException ex,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        ex.getBody().setProperty("code", "VALIDATION_ERROR");
+        return super.handleHandlerMethodValidationException(ex, headers, status, request);
     }
 
     private static ProblemDetail problem(HttpStatus status, String code, String detail) {
