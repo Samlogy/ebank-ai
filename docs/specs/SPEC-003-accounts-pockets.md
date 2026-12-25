@@ -25,12 +25,12 @@ il est demandé au module `ledger`.
 ## 3. Critères d'acceptation
 - [x] **AC-1** — Given l'événement `CustomerRegistered`, When il est consommé, Then un compte `CHECKING` en `EUR` est ouvert avec un IBAN français **valide (clé mod 97)**, et `AccountOpened` est publié.
 - [x] **AC-2** — Given un client, When `POST /api/v1/accounts` `{ type: SAVINGS }`, Then un compte épargne est ouvert (max 1 `CHECKING` + 3 `SAVINGS` par client, sinon `409 ACCOUNT_LIMIT_REACHED`).
-- [ ] **AC-3** — Given un client, When `GET /api/v1/accounts`, Then il reçoit uniquement **ses** comptes, chacun avec `availableBalance` = solde ledger du compte principal + somme des pockets (`totalBalance`) et `mainBalance`.
+- [x] **AC-3** — Given un client, When `GET /api/v1/accounts`, Then il reçoit uniquement **ses** comptes, chacun avec `availableBalance` = solde ledger du compte principal + somme des pockets (`totalBalance`) et `mainBalance`.
 - [x] **AC-4** — Given le compte d'un autre client, When `GET /api/v1/accounts/{id}`, Then `404` (et non `403`, pour ne pas révéler l'existence).
-- [ ] **AC-5** — Given un compte, When `GET /api/v1/accounts/{id}`, Then la réponse contient IBAN masqué par défaut, BIC, pockets ; `GET /api/v1/accounts/{id}/rib` renvoie le RIB complet (IBAN en clair, titulaire, BIC, banque) et publie `RibViewed` (audit).
-- [ ] **AC-6** — Given un compte `ACTIVE`, When `POST /api/v1/accounts/{id}/pockets` `{ name, goalAmount? }`, Then une pocket est créée (max 10 par compte, nom unique dans le compte).
-- [ ] **AC-7** — Given une pocket avec un solde > 0, When `POST …/pockets/{pocketId}/close`, Then `409 POCKET_NOT_EMPTY`.
-- [ ] **AC-8** — Given une pocket vide, When on la clôture, Then statut `CLOSED` (jamais supprimée), elle n'apparaît plus dans la liste par défaut.
+- [x] **AC-5** — Given un compte, When `GET /api/v1/accounts/{id}`, Then la réponse contient IBAN masqué par défaut, BIC, pockets ; `GET /api/v1/accounts/{id}/rib` renvoie le RIB complet (IBAN en clair, titulaire, BIC, banque) et publie `RibViewed` (audit).
+- [x] **AC-6** — Given un compte `ACTIVE`, When `POST /api/v1/accounts/{id}/pockets` `{ name, goalAmount? }`, Then une pocket est créée (max 10 par compte, nom unique dans le compte).
+- [x] **AC-7** — Given une pocket avec un solde > 0, When `POST …/pockets/{pocketId}/close`, Then `409 POCKET_NOT_EMPTY`.
+- [x] **AC-8** — Given une pocket vide, When on la clôture, Then statut `CLOSED` (jamais supprimée), elle n'apparaît plus dans la liste par défaut.
 - [x] **AC-9** — Given `PATCH /api/v1/accounts/{id}` `{ label }`, Then seul le libellé change ; IBAN, type et devise sont immuables.
 - [ ] **AC-10** — Web : page `/accounts` (liste avec soldes), page `/accounts/:id` (détail, pockets, bouton « Copier le RIB », création/clôture de pocket).
 
@@ -106,6 +106,9 @@ Schéma `accounts` :
 - **Sens de dépendance** : `accounts` appelle `ledger.api`, jamais l'inverse (pas de cycle, CLAUDE.md §3). Le compte ledger est ouvert par `openLedgerAccount(ownerType, ownerId, currency)` dans la même transaction que le compte ou la pocket.
 - Le compte courant n'est ouvert qu'à l'inscription : `POST /accounts` n'accepte que `SAVINGS`.
 - Libellé : 60 caractères au maximum. Un champ non modifiable dans un `PATCH` est refusé (`400 FIELD_NOT_EDITABLE`).
+- **Pockets** : nom unique et limite de 10 parmi les pockets `ACTIVE` (le nom d'une pocket clôturée redevient libre). Objectif strictement positif, 2 décimales au maximum, en EUR ; il peut être changé, pas retiré. Clôturer deux fois est sans effet.
+- Codes d'erreur : `POCKET_NAME_TAKEN`, `POCKET_LIMIT_REACHED`, `POCKET_NOT_EMPTY`, `POCKET_CLOSED` (`409`), `ACCOUNT_NOT_ACTIVE` (`422`, comme SPEC-004), `ACCOUNT_NOT_FOUND`, `POCKET_NOT_FOUND` (`404`).
+- **À traiter en SPEC-004** : un crédit arrivant pendant la clôture d'une pocket. Le solde est lu puis la pocket clôturée, sans verrou du ledger.
 - **IBAN masqué et numéros séquentiels** : les 4 derniers caractères suffisent à retrouver l'IBAN complet. L'IBAN masqué n'est donc montré qu'au titulaire et n'apparaît pas dans les journaux. À régler avant de l'afficher à un autre client (SPEC-005, SPEC-006).
 - Le bouchon n'enregistre rien : les comptes ouverts avant SPEC-004 n'auront pas de compte dans le vrai ledger. Recréer la base locale à ce moment-là.
 - Le compte courant s'ouvre en asynchrone : le premier `GET /accounts` d'un nouveau client peut être vide.
