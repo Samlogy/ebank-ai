@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -41,6 +42,21 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void AC4_shouldDetailInvalidFieldsWithoutEchoingTheValue() throws Exception {
+        mvc.perform(post("/body").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].length()").value(2))
+                .andExpect(jsonPath("$.errors[0].field").value("name"))
+                .andExpect(jsonPath("$.errors[0].message").isNotEmpty());
+    }
+
+    @Test
+    void shouldAnswerConflictOnConcurrentUpdate() throws Exception {
+        mvc.perform(get("/conflict")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONCURRENT_UPDATE"));
+    }
+
+    @Test
     void shouldNotLeakUnexpectedErrorDetails() throws Exception {
         mvc.perform(get("/crash")).andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
@@ -64,6 +80,11 @@ class GlobalExceptionHandlerTest {
 
         @GetMapping("/param")
         void param(@RequestParam("size") @Min(1) int size) {
+        }
+
+        @GetMapping("/conflict")
+        void conflict() {
+            throw new OptimisticLockingFailureException("version");
         }
 
         @GetMapping("/crash")

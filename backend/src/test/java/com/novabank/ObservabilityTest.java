@@ -15,7 +15,6 @@ import java.time.Instant;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.micrometer.tracing.test.autoconfigure.AutoConfigureTracing;
@@ -29,7 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(properties = {
         "management.opentelemetry.tracing.export.schedule-delay=100ms",
-        // Le contexte reste en cache après l'arrêt du collecteur : l'export périodique échouerait.
+        // Seules les traces sont vérifiées ici.
         "management.otlp.metrics.export.enabled=false"})
 @AutoConfigureMockMvc
 @AutoConfigureTracing
@@ -38,6 +37,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class ObservabilityTest {
 
     private static final BlockingQueue<String> TRACES = new LinkedBlockingQueue<>();
+    /** Jamais arrêté : les dernières traces partent après le test, leur export échouerait dans les journaux. */
     private static final HttpServer COLLECTOR = startCollector();
 
     @Autowired
@@ -46,11 +46,6 @@ class ObservabilityTest {
     @DynamicPropertySource
     static void collector(DynamicPropertyRegistry registry) {
         registry.add("OTLP_BASE_URL", () -> "http://localhost:" + COLLECTOR.getAddress().getPort());
-    }
-
-    @AfterAll
-    static void stopCollector() {
-        COLLECTOR.stop(0);
     }
 
     @Test
