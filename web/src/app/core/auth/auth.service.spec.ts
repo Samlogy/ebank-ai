@@ -6,7 +6,12 @@ import { AuthService } from './auth.service';
 import { BrowserNavigation } from './browser-navigation';
 import { User } from './user';
 
-const alice: User = { id: '1', username: 'alice', email: 'alice@example.test', roles: ['CUSTOMER'] };
+const alice: User = {
+  id: '1',
+  username: 'alice',
+  email: 'alice@example.test',
+  roles: ['CUSTOMER'],
+};
 
 describe('AuthService', () => {
   const goTo = vi.fn();
@@ -46,6 +51,30 @@ describe('AuthService', () => {
     expect(goTo).not.toHaveBeenCalled();
   });
 
+  it.each([500, 504])(
+    'should report an outage instead of a login when /me answers %i',
+    (status) => {
+      auth.me().subscribe();
+      backend.expectOne('/api/v1/me').flush(null, { status, statusText: 'Error' });
+      expect(auth.unavailable()).toBe(true);
+      expect(auth.isAuthenticated()).toBe(false);
+      expect(goTo).not.toHaveBeenCalled();
+    },
+  );
+
+  it('should not wait forever for /me', () => {
+    vi.useFakeTimers();
+    try {
+      auth.me().subscribe();
+      const request = backend.expectOne('/api/v1/me');
+      vi.advanceTimersByTime(5_000);
+      expect(request.cancelled).toBe(true);
+      expect(auth.unavailable()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('AC3 should start login on the backend', () => {
     auth.login();
     expect(goTo).toHaveBeenCalledWith('/oauth2/authorization/keycloak');
@@ -57,7 +86,11 @@ describe('AuthService', () => {
     auth.logout().subscribe();
     const request = backend.expectOne({ method: 'POST', url: '/logout' });
     expect(request.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-value');
-    request.flush('', { status: 202, statusText: 'Accepted', headers: { Location: 'http://idp/logout' } });
+    request.flush('', {
+      status: 202,
+      statusText: 'Accepted',
+      headers: { Location: 'http://idp/logout' },
+    });
     expect(auth.user()).toBeNull();
     expect(goTo).toHaveBeenCalledWith('http://idp/logout');
   });
@@ -72,7 +105,9 @@ describe('AuthService', () => {
   });
 
   it('should redirect to login when another call answers 401', () => {
-    TestBed.inject(HttpClient).get('/api/v1/accounts').subscribe({ error: () => undefined });
+    TestBed.inject(HttpClient)
+      .get('/api/v1/accounts')
+      .subscribe({ error: () => undefined });
     backend.expectOne('/api/v1/accounts').flush(null, { status: 401, statusText: 'Unauthorized' });
     expect(goTo).toHaveBeenCalledWith('/oauth2/authorization/keycloak');
   });

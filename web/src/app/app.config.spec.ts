@@ -1,0 +1,46 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ApplicationInitStatus } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { appConfig } from './app.config';
+import { BrowserNavigation, LOGIN_URL } from './core/auth/browser-navigation';
+
+/** Vraie configuration de l'application : seuls le réseau et la navigation externe sont simulés. */
+describe('appConfig', () => {
+  const goTo = vi.fn();
+
+  async function start(status: number, body: object | null): Promise<string> {
+    goTo.mockReset();
+    TestBed.configureTestingModule({
+      providers: [
+        ...appConfig.providers,
+        provideHttpClientTesting(),
+        { provide: BrowserNavigation, useValue: { goTo } },
+      ],
+    });
+    const backend = TestBed.inject(HttpTestingController);
+    backend.expectOne('/api/v1/me').flush(body, { status, statusText: 'x' });
+    await TestBed.inject(ApplicationInitStatus).donePromise;
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/dashboard').catch(() => undefined);
+    return harness.fixture.nativeElement.textContent;
+  }
+
+  it('AC3 should open the dashboard on reload when the session is alive', async () => {
+    const user = { id: '1', username: 'alice', email: 'a@example.test', roles: ['CUSTOMER'] };
+    expect(await start(200, user)).toContain('Bonjour alice');
+    expect(goTo).not.toHaveBeenCalled();
+  });
+
+  it('AC2 should protect the dashboard from anonymous visitors', async () => {
+    expect(await start(401, null)).not.toContain('Bonjour');
+    expect(goTo).toHaveBeenCalledExactlyOnceWith(LOGIN_URL);
+  });
+
+  it('should show the home page without login during an outage', async () => {
+    expect(await start(500, null)).toContain('Bienvenue');
+    expect(TestBed.inject(Router).url).toBe('/');
+    expect(goTo).not.toHaveBeenCalled();
+  });
+});

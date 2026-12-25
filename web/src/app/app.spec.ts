@@ -10,7 +10,13 @@ import { User } from './core/auth/user';
 
 describe('App', () => {
   const user = signal<User | null>(null);
-  const auth = { user, isAuthenticated: () => user() !== null, login: vi.fn(), logout: vi.fn() };
+  const auth = {
+    unavailable: signal(false),
+    user,
+    isAuthenticated: () => user() !== null,
+    login: vi.fn(),
+    logout: vi.fn(),
+  };
 
   beforeEach(() => {
     user.set(null);

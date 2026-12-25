@@ -101,7 +101,7 @@ sequenceDiagram
 
 | Point | Impact | Quand |
 |---|---|---|
-| L'ID token passe brièvement dans l'URL de logout | Écart avec AC-3 (« aucun token visible »). Ce token n'est pas accepté par l'API | À noter dans l'ADR-0004, PR 3 |
+| L'ID token est renvoyé au logout dans l'en-tête `Location`, lisible par JavaScript, puis passe dans l'URL Keycloak | Écart avec AC-3 (« aucun token visible »). Ce token n'est pas accepté par l'API | À noter dans l'ADR-0004, PR 3 |
 | `/actuator/prometheus` réservé au rôle `ADMIN` | Un outil de collecte ne peut pas le lire | PR 3 |
 | Comptes de test inclus dans le realm | À exclure hors du poste de développement | SPEC-019 |
 | Secret du BFF avec une valeur de dev par défaut | L'application démarre même si le secret n'est pas fourni | SPEC-019 |

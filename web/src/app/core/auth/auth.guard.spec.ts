@@ -7,13 +7,17 @@ import { AuthService } from './auth.service';
 describe('authGuard', () => {
   const login = vi.fn();
   const isAuthenticated = signal(false);
+  const unavailable = signal(false);
   const run = () =>
-    TestBed.runInInjectionContext(() => authGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot));
+    TestBed.runInInjectionContext(() =>
+      authGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+    );
 
   beforeEach(() => {
     login.mockReset();
+    unavailable.set(false);
     TestBed.configureTestingModule({
-      providers: [{ provide: AuthService, useValue: { isAuthenticated, login } }],
+      providers: [{ provide: AuthService, useValue: { isAuthenticated, unavailable, login } }],
     });
   });
 
@@ -27,5 +31,12 @@ describe('authGuard', () => {
     isAuthenticated.set(false);
     expect(run()).toBe(false);
     expect(login).toHaveBeenCalledOnce();
+  });
+
+  it('should go back home without login loop during an outage', () => {
+    isAuthenticated.set(false);
+    unavailable.set(true);
+    expect(String(run())).toBe('/');
+    expect(login).not.toHaveBeenCalled();
   });
 });

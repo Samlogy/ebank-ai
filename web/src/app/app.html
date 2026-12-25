@@ -8,6 +8,11 @@
   }
 </header>
 <main>
+  @if (auth.unavailable()) {
+    <p role="alert">
+      Le service est momentanément indisponible. Rechargez la page dans un instant.
+    </p>
+  }
   @if (logoutFailed()) {
     <p role="alert">La déconnexion a échoué. Veuillez réessayer.</p>
   }
