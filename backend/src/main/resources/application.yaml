@@ -15,10 +15,21 @@ spring:
     url: jdbc:postgresql://localhost:5432/ebank
     username: ebank
     password: ${POSTGRES_PASSWORD:ebank}
+    hikari:
+      data-source-properties:
+        # Sinon PostgreSQL recopie la ligne refusée (email, téléphone…) dans le message d'erreur, donc dans les logs.
+        logServerErrorDetail: false
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  modulith:
+    events:
+      jdbc:
+        schema: shared
+      # Le registre ne garde que les événements en attente ; la trace durable est dans audit.audit_event.
+      completion-mode: delete
+      republish-outstanding-events-on-restart: true
   security:
     oauth2:
       client:
