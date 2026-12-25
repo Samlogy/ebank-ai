@@ -10,6 +10,16 @@ export const routes: Routes = [
     loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard),
   },
   {
+    path: 'accounts',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/accounts/account-list').then((m) => m.AccountList),
+  },
+  {
+    path: 'accounts/:id',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/accounts/account-detail').then((m) => m.AccountDetail),
+  },
+  {
     path: 'profile',
     canActivate: [authGuard],
     loadComponent: () => import('./features/profile/profile').then((m) => m.Profile),

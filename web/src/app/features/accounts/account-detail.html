@@ -1,0 +1,72 @@
+<p><a routerLink="/accounts">← Mes comptes</a></p>
+
+<p role="status">
+  @if (notice()) {
+    {{ notice() }}
+  } @else if (account.isLoading() && !account.hasValue()) {
+    Chargement du compte…
+  }
+</p>
+@if (failure()) {
+  <p role="alert">{{ failure() }}</p>
+}
+
+@if (notFound()) {
+  <h1>Compte introuvable</h1>
+} @else if (account.error()) {
+  <p role="alert">Le compte n'a pas pu être chargé.</p>
+  <button type="button" (click)="account.reload()">Réessayer</button>
+} @else if (account.hasValue()) {
+  @let details = account.value();
+  <h1>{{ details.label }}</h1>
+  <dl class="card">
+    <dt>Type</dt>
+    <dd>{{ typeLabels[details.type] }}</dd>
+    <dt>Solde total</dt>
+    <dd>
+      <strong>{{ details.totalBalance | money }}</strong>
+    </dd>
+    <dt>Hors pockets</dt>
+    <dd>{{ details.mainBalance | money }}</dd>
+    <dt>IBAN</dt>
+    <dd>{{ details.ibanMasked }}</dd>
+    <dt>BIC</dt>
+    <dd>{{ details.bic }}</dd>
+  </dl>
+  <button type="button" [disabled]="busy()" (click)="copyRib()">Copier le RIB</button>
+
+  <h2 #pocketsTitle tabindex="-1">Pockets</h2>
+  <ul class="cards">
+    @for (pocket of details.pockets; track pocket.id) {
+      <li class="card">
+        <strong>{{ pocket.name }}</strong>
+        @if (pocket.goalAmount; as goal) {
+          <span>{{ pocket.balance | money }} sur {{ goal | money }}</span>
+          <!-- Montants transmis tels quels : le navigateur calcule la proportion. -->
+          <progress
+            [attr.value]="pocket.balance.amount"
+            [attr.max]="goal.amount"
+            [attr.aria-label]="'Progression de ' + pocket.name"
+          ></progress>
+        } @else {
+          <span>{{ pocket.balance | money }}</span>
+        }
+        <button
+          type="button"
+          [disabled]="busy()"
+          [attr.aria-label]="'Clôturer ' + pocket.name"
+          (click)="closePocket(pocket)"
+        >
+          Clôturer
+        </button>
+      </li>
+    } @empty {
+      <li>Aucune pocket pour l'instant.</li>
+    }
+  </ul>
+  @if (details.status === 'ACTIVE') {
+    <app-pocket-form [accountId]="details.id" (created)="pocketCreated($event)" />
+  } @else {
+    <p>Ce compte n'est pas actif : vous ne pouvez pas y créer de pocket.</p>
+  }
+}
