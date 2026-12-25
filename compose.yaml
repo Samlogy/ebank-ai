@@ -2,7 +2,8 @@
 #   docker compose --profile core up -d                    # postgres, redis, keycloak, mailpit (~1,5 Go)
 #   docker compose --profile core --profile obs up -d      # + Grafana LGTM (~1 Go)
 #   profils phase 2+ : storage, events, rtc
-name: ebank
+# Distinct des anciens projets « ebank » du poste, pour ne pas réutiliser leurs volumes
+name: novabank
 
 services:
 
@@ -53,6 +54,8 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
+      # Injecté dans ebank-realm.json à l'import ; même variable côté backend
+      EBANK_BFF_CLIENT_SECRET: ${EBANK_BFF_CLIENT_SECRET:-ebank-bff-dev-secret}
       KC_HEALTH_ENABLED: "true"
       KC_HOSTNAME: localhost
       JAVA_OPTS_KC_HEAP: "-XX:MaxRAMPercentage=70"
