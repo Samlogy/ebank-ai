@@ -6,6 +6,11 @@ header {
   border-bottom: 1px solid #d0d5dd;
 }
 
+nav {
+  display: flex;
+  gap: 1rem;
+}
+
 button {
   margin-left: auto;
 }

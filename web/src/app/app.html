@@ -1,7 +1,12 @@
 <header>
   <a routerLink="/">NovaBank</a>
   @if (auth.isAuthenticated()) {
-    <nav><a routerLink="/dashboard">Tableau de bord</a></nav>
+    <nav>
+      <a routerLink="/dashboard">Tableau de bord</a>
+      @if (isCustomer()) {
+        <a routerLink="/profile">Mon profil</a>
+      }
+    </nav>
     <button type="button" (click)="logout()">Se déconnecter</button>
   } @else {
     <button type="button" (click)="auth.login()">Se connecter</button>
