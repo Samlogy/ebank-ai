@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Statut | In Progress |
+| Statut | In Review |
 | Module(s) | `customers`, `audit` (événement seulement) |
 | Phase / semaine | Phase 1 / S1 |
 | Implémenté par | Claude |
@@ -26,7 +26,7 @@ Le profil est créé automatiquement à la première connexion (*just-in-time pr
 - [x] **AC-5** — Given une tentative de modifier `email`, `keycloakId` ou `status` via `PATCH`, Then ces champs sont ignorés ou refusés (`400`) — l'email se change dans Keycloak.
 - [x] **AC-6** — Given n'importe quel endpoint `customers`, Then aucune route n'accepte un ID client en paramètre : le client est toujours résolu depuis le `SecurityContext`.
 - [x] **AC-7** — Given les logs applicatifs, When un profil est créé ou modifié, Then email, téléphone et adresse n'apparaissent **jamais** en clair.
-- [ ] **AC-8** — Web : page `/profile` affichant le profil, formulaire d'édition (Signal Forms ou Reactive Forms) avec validation côté client, message de succès / erreur.
+- [x] **AC-8** — Web : page `/profile` affichant le profil, formulaire d'édition (Signal Forms ou Reactive Forms) avec validation côté client, message de succès / erreur.
 
 ## 4. Contrat API
 ```yaml
