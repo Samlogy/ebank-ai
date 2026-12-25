@@ -23,7 +23,7 @@ flowchart LR
 | Architecture | Monolithe modulaire (Spring Modulith), puis extraction progressive en microservices |
 | Rigueur bancaire | Ledger en double entrée, idempotence, authentification forte (SCA), audit |
 | Ingénierie IA | RAG, agent avec tools, evals en CI, serveur MCP, sécurité IA |
-| Méthode | Développement *spec-driven* avec Claude Code, revue humaine de chaque PR |
+| Méthode | Développement *spec-driven* avec Claude Code, relecture et synthèse de chaque PR |
 
 ---
 
@@ -284,7 +284,8 @@ flowchart LR
     T --> R["Relecture<br/>spec-reviewer"]
     R --> PR["PR → develop"]
     PR --> CI["CI verte"]
-    CI --> H["Revue humaine<br/>+ merge"]
+    CI --> H["Squash and merge<br/>dans develop"]
+    H --> D["Synthèse<br/>docs/syntheses"]
 ```
 
 - Une spec = une branche = une PR.
@@ -322,6 +323,7 @@ ebank/
 ├── docs/
 │   ├── specs/        # spécifications (source de vérité fonctionnelle)
 │   ├── adr/          # décisions d'architecture
+│   ├── syntheses/    # synthèse de chaque PR
 │   ├── roadmap.md
 │   ├── setup-laptop.md
 │   └── git-workflow.md

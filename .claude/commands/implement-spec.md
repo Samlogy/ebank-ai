@@ -32,9 +32,17 @@ Implémente la spec **$ARGUMENTS** en suivant strictement `CLAUDE.md`.
     git push -u origin HEAD
     gh pr create --base develop --title "$ARGUMENTS: <titre>" --body-file <corps rempli depuis .github/pull_request_template.md>
     ```
-11. **Résumé final** : lien de la PR, AC couverts, décisions prises, points à relire en priorité, dette éventuelle.
+11. **Merge** : attendre la CI. Si elle est verte, la relecture sans point bloquant et aucune question en attente :
+    ```bash
+    gh pr merge <n°> --squash
+    ```
+    Si la commande est refusée, ne pas contourner : le signaler et laisser l'utilisateur merger.
+12. **Synthèse** : après le merge, repartir de `develop` à jour et écrire `docs/syntheses/$ARGUMENTS-<slug>.md`
+    (livré, décisions retenues et écartées avec la raison, problèmes rencontrés, dette, AC, diagrammes Mermaid si utiles).
+    La committer sur la branche suivante, ou dans une petite PR `docs`. Passer la spec en `Done` si tout est livré.
+13. **Résumé final** : lien de la PR et de la synthèse, AC couverts, décisions prises, points à relire en priorité, dette éventuelle.
 
 ## Interdits
-- Merger, pousser sur `develop` / `master` / `arch/*`, `--force`.
+- Pousser directement sur `develop` / `master` / `arch/*`, merger vers `master` / `arch/*`, `--force`.
 - Modifier une migration Flyway déjà mergée.
 - Ajouter une dépendance ou un service Docker sans demander.

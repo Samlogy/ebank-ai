@@ -23,8 +23,7 @@ jobs:
         with:
           filters: |
             backend: ['backend/**', '.github/workflows/**']
-            # Ajouter '.github/workflows/**' avec la PR web de SPEC-001 (web/ n'existe pas encore)
-            web:     ['web/**']
+            web:     ['web/**', '.github/workflows/**']
 
   backend:
     needs: changes
