@@ -1,6 +1,8 @@
 package com.novabank.audit.application;
 
 import com.novabank.accounts.api.events.AccountOpened;
+import com.novabank.accounts.api.events.PocketClosed;
+import com.novabank.accounts.api.events.PocketCreated;
 import com.novabank.accounts.api.events.RibViewed;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -17,6 +19,16 @@ class AccountAuditListener {
 
     @ApplicationModuleListener
     void on(AccountOpened event) {
+        recorder.byCustomer(event.customerId(), event, event.occurredAt());
+    }
+
+    @ApplicationModuleListener
+    void on(PocketCreated event) {
+        recorder.byCustomer(event.customerId(), event, event.occurredAt());
+    }
+
+    @ApplicationModuleListener
+    void on(PocketClosed event) {
         recorder.byCustomer(event.customerId(), event, event.occurredAt());
     }
 

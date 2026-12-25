@@ -15,7 +15,7 @@ public interface AccountRepository {
 
     long nextAccountNumber();
 
-    /** Met en file les ouvertures d'un même client jusqu'à la fin de la transaction, pour compter sans se tromper. */
+    /** Met en file les ouvertures (comptes et pockets) d'un même client jusqu'à la fin de la transaction, pour compter sans se tromper. */
     void lockOpenings(UUID customerId);
 
     Account save(Account account);
