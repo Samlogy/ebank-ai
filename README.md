@@ -23,7 +23,7 @@ flowchart LR
 | Architecture | Monolithe modulaire (Spring Modulith), puis extraction progressive en microservices |
 | Rigueur bancaire | Ledger en double entrée, idempotence, authentification forte (SCA), audit |
 | Ingénierie IA | RAG, agent avec tools, evals en CI, serveur MCP, sécurité IA |
-| Méthode | Développement *spec-driven* avec Claude Code, revue humaine de chaque PR |
+| Méthode | Développement *spec-driven* avec Claude Code, relecture et synthèse de chaque PR |
 
 ---
 
