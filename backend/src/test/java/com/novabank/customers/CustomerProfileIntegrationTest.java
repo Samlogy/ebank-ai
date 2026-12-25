@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
@@ -16,15 +14,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.novabank.TestcontainersConfiguration;
 import com.novabank.customers.api.events.CustomerProfileUpdated;
 import com.novabank.customers.api.events.CustomerRegistered;
+import com.novabank.customers.application.CustomerProfileService;
+import com.novabank.customers.domain.Customer;
+import com.novabank.customers.domain.CustomerRepository;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -44,12 +47,14 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(properties = "novabank.keycloak.issuer-uri=http://localhost:1/realms/ebank")
 @AutoConfigureMockMvc
@@ -70,6 +75,15 @@ class CustomerProfileIntegrationTest {
 
     @Autowired
     EventRecorder events;
+
+    @Autowired
+    CustomerRepository customers;
+
+    @Autowired
+    CustomerProfileService profiles;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     /** Un sujet neuf par test : la base est partagée et l'audit ne s'efface pas. */
     private final String subject = "sub-" + UUID.randomUUID();
@@ -183,6 +197,14 @@ class CustomerProfileIntegrationTest {
                 .andExpect(jsonPath("$.errors[0].message").isNotEmpty());
     }
 
+    @Test
+    void AC4_shouldRefuseControlCharacters() throws Exception {
+        update("""
+                {"address":{"line1":"1 rue\\u0000","postalCode":"75002","city":"Paris","country":"FR"}}""")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("address.line1"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"email", "keycloakId", "status", "id"})
     void AC5_shouldRefuseReadOnlyFields(String field) throws Exception {
@@ -196,14 +218,18 @@ class CustomerProfileIntegrationTest {
 
     @Test
     void AC6_shouldNotAcceptAnyCustomerIdentifier() throws Exception {
-        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.paths.keys()", not(
-                        hasItem(matchesPattern(".*/customers.*\\{.*")))))
-                .andExpect(jsonPath("$.paths['" + ME + "'].get").exists())
-                .andExpect(jsonPath("$.paths['" + ME + "']..parameters").isEmpty())
+        String openApi = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.schemas.UpdateProfileRequest.properties.keys()",
                         containsInAnyOrder("phone", "address")))
-                .andExpect(jsonPath("$.components.schemas.Address").exists());
+                .andExpect(jsonPath("$.components.schemas.Address").exists())
+                .andReturn().getResponse().getContentAsString();
+        Map<String, Object> paths = JsonPath.read(openApi, "$.paths");
+
+        assertThat(paths).containsKey(ME);
+        assertThat(paths.entrySet()).filteredOn(path -> path.getKey().contains("/customers")).allSatisfy(path -> {
+            assertThat(path.getKey()).doesNotContain("{");
+            assertThat(path.getValue().toString()).doesNotContain("parameters");
+        });
     }
 
     @Test
@@ -213,14 +239,34 @@ class CustomerProfileIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(not(customerId().toString())))
                 .andExpect(jsonPath("$.phone").isEmpty());
+
+        mvc.perform(patch(ME).param("id", customerId().toString()).with(csrf())
+                        .with(user("ROLE_CUSTOMER", "sub-" + UUID.randomUUID()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"phone\":\"+33799999999\"}"))
+                .andExpect(status().isOk());
+        assertThat(customerRow()).containsEntry("phone", "+33612345678");
+    }
+
+    @Test
+    void shouldAnswerConflictInsteadOfOverwritingAConcurrentUpdate() throws Exception {
+        mvc.perform(get(ME).with(alice())).andExpect(status().isOk());
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(transaction -> {
+            Customer stale = customers.findByKeycloakId(subject).orElseThrow();
+            // Autre thread, donc autre transaction, validée avant celle-ci.
+            CompletableFuture.supplyAsync(() -> profiles.updateContact(stale.id(), "+33612345678", null)).join();
+            stale.updateContact("+33700000000", null);
+        })).isInstanceOf(OptimisticLockingFailureException.class);
+        assertThat(customerRow()).containsEntry("phone", "+33612345678");
     }
 
     @Test
     void AC7_shouldNeverLogPersonalData(CapturedOutput output) throws Exception {
         update(CONTACT).andExpect(status().isOk());
+        update(CONTACT.replace("+33612345678", "0612345678")).andExpect(status().isBadRequest());
         auditedTypes(2);
         assertThat(output).contains(customerId().toString()).contains("a***@example.test")
-                .doesNotContain("alice@example.test", "612345678", "rue de la Paix");
+                .doesNotContain("alice@example.test", "612345678", "rue de la Paix", "75002", "Martin");
     }
 
     @Test

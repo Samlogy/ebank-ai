@@ -35,6 +35,7 @@ paths:
     get:
       responses:
         "200": { content: { application/json: { schema: { $ref: "#/components/schemas/CustomerProfile" } } } }
+        "403": { description: Utilisateur sans profil client (ACCESS_DENIED) }
     patch:
       requestBody:
         content:
@@ -42,7 +43,7 @@ paths:
             schema: { $ref: "#/components/schemas/UpdateProfileRequest" }
       responses:
         "200": { content: { application/json: { schema: { $ref: "#/components/schemas/CustomerProfile" } } } }
-        "400": { description: "Validation (ProblemDetail, détail par champ dans errors[])" }
+        "400": { description: "Validation (ProblemDetail, VALIDATION_ERROR avec le détail par champ dans errors[], ou FIELD_NOT_EDITABLE sans errors[])" }
         "403": { description: Client suspendu ou clôturé (CUSTOMER_NOT_ACTIVE) }
         "409": { description: Profil modifié au même moment (CONCURRENT_UPDATE) }
 components:
@@ -97,6 +98,8 @@ Les événements vivent dans `customers.api.events` (seul package visible par le
 
 - Un utilisateur sans le rôle `CUSTOMER` (conseiller, admin) n'a pas de profil client : `403` sur `/customers/me`.
 - PATCH : un champ absent ou `null` est inchangé, `address` est remplacée en entier, aucun événement si rien ne change.
+- Limite connue : `email`, `username` et le nom sont copiés à la création. Un changement ultérieur dans Keycloak n'est pas repris.
+- Limite connue : un événement dont l'audit échoue reste dans le registre et n'est rejoué qu'au redémarrage du backend.
 
 ## 8. Exigences non fonctionnelles
 - Masquage des PII dans les logs : utilitaire `shared.api.Masking` + test (dans `api`, seul package exposé : CLAUDE.md §3).

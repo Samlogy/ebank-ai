@@ -61,8 +61,12 @@ public class Customer {
      * Un argument {@code null} laisse le champ inchangé.
      *
      * @return les noms des champs réellement modifiés
+     * @throws CustomerNotActiveException si le client est suspendu ou clôturé
      */
     public List<String> updateContact(String newPhone, Address newAddress) {
+        if (!isActive()) {
+            throw new CustomerNotActiveException();
+        }
         List<String> changed = new ArrayList<>();
         if (newPhone != null && !newPhone.equals(phone)) {
             phone = newPhone;

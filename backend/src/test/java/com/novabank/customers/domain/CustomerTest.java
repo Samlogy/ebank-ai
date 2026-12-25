@@ -1,8 +1,12 @@
 package com.novabank.customers.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class CustomerTest {
 
@@ -23,6 +27,15 @@ class CustomerTest {
         assertThat(customer.updateContact("+33612345678", PARIS)).isEmpty();
         assertThat(customer.updateContact("+33700000000", null)).containsExactly("phone");
         assertThat(customer.address()).isEqualTo(PARIS);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = CustomerStatus.class, names = {"SUSPENDED", "CLOSED"})
+    void shouldRefuseToUpdateAnInactiveCustomer(CustomerStatus status) {
+        ReflectionTestUtils.setField(customer, "status", status);
+        assertThatThrownBy(() -> customer.updateContact("+33612345678", null))
+                .isInstanceOf(CustomerNotActiveException.class);
+        assertThat(customer.phone()).isNull();
     }
 
     @Test
