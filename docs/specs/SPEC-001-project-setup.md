@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Statut | In Review |
+| Statut | Done |
 | Module(s) | socle (`shared`), tous les modules en squelette |
 | Phase / semaine | Phase 1 / S1 |
 | Implémenté par | Claude |
