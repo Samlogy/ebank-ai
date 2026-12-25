@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Statut | Ready |
+| Statut | In Progress |
 | Module(s) | `customers`, `audit` (événement seulement) |
 | Phase / semaine | Phase 1 / S1 |
 | Implémenté par | Claude |
@@ -19,13 +19,13 @@ Le profil est créé automatiquement à la première connexion (*just-in-time pr
 - En tant que **client**, je ne dois jamais pouvoir lire ou modifier le profil d'un autre client.
 
 ## 3. Critères d'acceptation
-- [ ] **AC-1** — Given un utilisateur Keycloak sans profil, When il appelle pour la première fois une route `/api/**`, Then un `Customer` est créé avec `keycloakId = sub`, `email`, `firstName`, `lastName` issus du token, statut `ACTIVE`, et l'événement `CustomerRegistered` est publié **une seule fois** (même avec 10 requêtes concurrentes).
-- [ ] **AC-2** — Given un client connecté, When `GET /api/v1/customers/me`, Then il reçoit son profil complet.
-- [ ] **AC-3** — Given un client connecté, When `PATCH /api/v1/customers/me` avec `phone` au format E.164 et `address`, Then le profil est mis à jour et `CustomerProfileUpdated` est publié avec la **liste des champs modifiés** (pas leurs valeurs).
-- [ ] **AC-4** — Given un `phone` invalide (`"06abc"`), When `PATCH`, Then `400` avec `ProblemDetail` et le détail par champ.
-- [ ] **AC-5** — Given une tentative de modifier `email`, `keycloakId` ou `status` via `PATCH`, Then ces champs sont ignorés ou refusés (`400`) — l'email se change dans Keycloak.
-- [ ] **AC-6** — Given n'importe quel endpoint `customers`, Then aucune route n'accepte un ID client en paramètre : le client est toujours résolu depuis le `SecurityContext`.
-- [ ] **AC-7** — Given les logs applicatifs, When un profil est créé ou modifié, Then email, téléphone et adresse n'apparaissent **jamais** en clair.
+- [x] **AC-1** — Given un utilisateur Keycloak **ayant le rôle `CUSTOMER`** et sans profil, When il appelle pour la première fois une route `/api/**`, Then un `Customer` est créé avec `keycloakId = sub`, `email`, `firstName`, `lastName` issus du token, statut `ACTIVE`, et l'événement `CustomerRegistered` est publié **une seule fois** (même avec 10 requêtes concurrentes).
+- [x] **AC-2** — Given un client connecté, When `GET /api/v1/customers/me`, Then il reçoit son profil complet.
+- [x] **AC-3** — Given un client connecté, When `PATCH /api/v1/customers/me` avec `phone` au format E.164 et `address`, Then le profil est mis à jour et `CustomerProfileUpdated` est publié avec la **liste des champs modifiés** (pas leurs valeurs).
+- [x] **AC-4** — Given un `phone` invalide (`"06abc"`), When `PATCH`, Then `400` avec `ProblemDetail` et le détail par champ.
+- [x] **AC-5** — Given une tentative de modifier `email`, `keycloakId` ou `status` via `PATCH`, Then ces champs sont ignorés ou refusés (`400`) — l'email se change dans Keycloak.
+- [x] **AC-6** — Given n'importe quel endpoint `customers`, Then aucune route n'accepte un ID client en paramètre : le client est toujours résolu depuis le `SecurityContext`.
+- [x] **AC-7** — Given les logs applicatifs, When un profil est créé ou modifié, Then email, téléphone et adresse n'apparaissent **jamais** en clair.
 - [ ] **AC-8** — Web : page `/profile` affichant le profil, formulaire d'édition (Signal Forms ou Reactive Forms) avec validation côté client, message de succès / erreur.
 
 ## 4. Contrat API
@@ -42,7 +42,9 @@ paths:
             schema: { $ref: "#/components/schemas/UpdateProfileRequest" }
       responses:
         "200": { content: { application/json: { schema: { $ref: "#/components/schemas/CustomerProfile" } } } }
-        "400": { description: Validation (ProblemDetail) }
+        "400": { description: "Validation (ProblemDetail, détail par champ dans errors[])" }
+        "403": { description: Client suspendu ou clôturé (CUSTOMER_NOT_ACTIVE) }
+        "409": { description: Profil modifié au même moment (CONCURRENT_UPDATE) }
 components:
   schemas:
     CustomerProfile:
@@ -90,11 +92,14 @@ Les événements vivent dans `customers.api.events` (seul package visible par le
 
 ## 7. Règles métier et cas limites
 - Provisioning concurrent : contrainte `UNIQUE(keycloak_id)` + gestion du conflit (relire l'existant), pas de doublon.
-- Un client `SUSPENDED` ou `CLOSED` reçoit `403` sur toutes les routes métier (sauf `GET /customers/me`).
+- Un client `SUSPENDED` ou `CLOSED` reçoit `403` sur toutes les routes métier (sauf `GET /customers/me` et `GET /me`, nécessaire au front pour savoir qui est connecté).
 - Le module `audit` : pour cette spec, un simple listener qui persiste `audit.audit_event(id, type, actor_id, actor_type[HUMAN|AI|SYSTEM], payload JSONB, occurred_at)` — **insertion seulement**.
 
+- Un utilisateur sans le rôle `CUSTOMER` (conseiller, admin) n'a pas de profil client : `403` sur `/customers/me`.
+- PATCH : un champ absent ou `null` est inchangé, `address` est remplacée en entier, aucun événement si rien ne change.
+
 ## 8. Exigences non fonctionnelles
-- Masquage des PII dans les logs : utilitaire `shared.logging.Masking` + test.
+- Masquage des PII dans les logs : utilitaire `shared.api.Masking` + test (dans `api`, seul package exposé : CLAUDE.md §3).
 - Spring Modulith : activer l'**Event Publication Registry** (JDBC) pour ne pas perdre d'événements.
 
 ## 9. UI
