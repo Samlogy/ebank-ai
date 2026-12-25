@@ -22,3 +22,11 @@ Le BFF pourra être extrait en gateway en phase 2.
 - ✅ Step-up MFA géré côté serveur (`acr`).
 - ⚠️ Deux `SecurityFilterChain` à ordonner correctement.
 - ⚠️ Sessions : Redis devient nécessaire en dev (déjà dans le profil `core`).
+
+## Précision du 2026-12-25 (SPEC-001) : l'ID token au logout
+Exception à « aucun token dans le navigateur ». Pour fermer la session Keycloak, `POST /logout` renvoie dans `Location`
+une URL qui contient l'ID token (`id_token_hint`). Il est donc lisible par JavaScript à ce moment-là, puis visible dans l'URL.
+
+- **Accepté**, car ce jeton n'ouvre pas l'API (audience `ebank-api` absente) ; il expose l'identité : nom, email, rôles.
+- **Écarté** : ne pas l'envoyer. Keycloak afficherait une page de confirmation à chaque déconnexion.
+- Les access et refresh tokens restent côté serveur, dans la session Redis.
