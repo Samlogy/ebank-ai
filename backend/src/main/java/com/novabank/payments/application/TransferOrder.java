@@ -1,10 +1,6 @@
 package com.novabank.payments.application;
 
 import com.novabank.shared.api.Money;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.UUID;
 
 /**
@@ -40,16 +36,10 @@ public record TransferOrder(UUID sourceAccountId, UUID sourcePocketId, Target ta
             case OwnAccount(UUID accountId) -> "ACCOUNT:" + accountId;
             case OwnPocket(UUID pocketId) -> "POCKET:" + pocketId;
         };
-        // Le libellé est en dernier : c'est le seul champ libre, il ne peut pas imiter les autres.
-        String content = String.join("|", sourceAccountId.toString(), String.valueOf(sourcePocketId), beneficiary,
+        // Le libellé, texte libre, est en dernier.
+        return Fingerprint.of(String.join("|", sourceAccountId.toString(), String.valueOf(sourcePocketId), beneficiary,
                 amount.amount().toPlainString(), amount.currency().getCurrencyCode(),
-                label == null ? "-" : "+" + label);
-        try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(content.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+                label == null ? "-" : "+" + label));
     }
 
     @Override

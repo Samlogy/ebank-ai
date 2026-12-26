@@ -29,6 +29,7 @@ public class Transfer {
     private TransferKind kind;
     private UUID sourceLedgerAccountId;
     private UUID targetLedgerAccountId;
+    private String targetName;
     @Column(precision = 19, scale = 4)
     private BigDecimal amount;
     @JdbcTypeCode(SqlTypes.CHAR)
@@ -48,9 +49,12 @@ public class Transfer {
     protected Transfer() {
     }
 
-    /** @param label libellé, ou {@code null} */
+    /**
+     * @param targetName compte crédité, tel que le client peut le voir
+     * @param label      libellé, ou {@code null}
+     */
     public static Transfer create(UUID customerId, TransferKind kind, UUID sourceLedgerAccountId,
-            UUID targetLedgerAccountId, Money amount, String label) {
+            UUID targetLedgerAccountId, String targetName, Money amount, String label) {
         if (sourceLedgerAccountId.equals(targetLedgerAccountId)) {
             throw TransferException.sameAccount();
         }
@@ -60,6 +64,7 @@ public class Transfer {
         transfer.kind = kind;
         transfer.sourceLedgerAccountId = sourceLedgerAccountId;
         transfer.targetLedgerAccountId = targetLedgerAccountId;
+        transfer.targetName = targetName;
         transfer.amount = amount.amount();
         transfer.currency = amount.currency().getCurrencyCode();
         transfer.label = label;
@@ -117,6 +122,10 @@ public class Transfer {
 
     public UUID targetLedgerAccountId() {
         return targetLedgerAccountId;
+    }
+
+    public String targetName() {
+        return targetName;
     }
 
     public Money amount() {

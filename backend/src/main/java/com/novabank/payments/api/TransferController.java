@@ -74,8 +74,12 @@ class TransferController {
             content = @Content(schema = @Schema(implementation = TransferDto.class)))
     @ApiResponse(responseCode = "401", description = STEP_UP, content = @Content)
     @ApiResponse(responseCode = "404", description = "TRANSFER_NOT_FOUND", content = @Content)
-    ResponseEntity<Object> confirm(@CurrentCustomer UUID customerId, @PathVariable UUID transferId) {
-        TransferView transfer = transfers.confirm(customerId, transferId, strongAuthentication.isPresent());
+    @ApiResponse(responseCode = "409", description = "CONCURRENT_UPDATE : expiré au même instant", content = @Content)
+    @ApiResponse(responseCode = "422", description = "IDEMPOTENCY_KEY_REUSED", content = @Content)
+    ResponseEntity<Object> confirm(@CurrentCustomer UUID customerId,
+            @RequestHeader("Idempotency-Key") UUID idempotencyKey, @PathVariable UUID transferId) {
+        TransferView transfer = transfers.confirm(customerId, idempotencyKey, transferId,
+                strongAuthentication.isPresent());
         return transfer.status() == TransferStatus.PENDING_SCA ? stepUp(transfer)
                 : ResponseEntity.ok(TransferDto.from(transfer));
     }

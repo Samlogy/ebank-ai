@@ -21,5 +21,9 @@ public interface AccountDirectory {
     /** Compte de n'importe quel client, sauf s'il est clôturé. */
     Optional<PayableAccount> findByIban(String iban);
 
+    /** Peut être débité. */
     boolean isActive(UUID ledgerAccountId);
+
+    /** Peut être crédité : un compte bloqué, oui ; un compte ou une pocket clôturés, non. */
+    boolean canReceive(UUID ledgerAccountId);
 }

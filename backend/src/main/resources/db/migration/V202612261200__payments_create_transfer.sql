@@ -4,6 +4,8 @@ CREATE TABLE payments.transfer (
     kind                     VARCHAR(20)   NOT NULL CHECK (kind IN ('TRANSFER', 'POCKET_MOVE')),
     source_ledger_account_id UUID          NOT NULL,
     target_ledger_account_id UUID          NOT NULL,
+    -- Affiché au client avant sa confirmation : libellé de son compte, ou IBAN masqué.
+    target_name              VARCHAR(60)   NOT NULL,
     amount                   NUMERIC(19,4) NOT NULL CHECK (amount > 0),
     currency                 CHAR(3)       NOT NULL,
     label                    VARCHAR(140),

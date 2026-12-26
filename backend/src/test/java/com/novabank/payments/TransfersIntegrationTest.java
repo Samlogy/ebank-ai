@@ -95,6 +95,7 @@ class TransfersIntegrationTest {
         String id = idOf(transfer(alice, toIban(target, "30")).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("EXECUTED")).andExpect(jsonPath("$.amount.amount").value("30.00"))
                 .andExpect(jsonPath("$.label").value("Loyer")).andExpect(jsonPath("$.executedAt").exists())
+                .andExpect(jsonPath("$.targetName").value(masked(iban(target))))
                 .andExpect(jsonPath("$.rejectionCode").isEmpty()));
 
         assertBalances("70.00", "30.00");
@@ -284,6 +285,41 @@ class TransfersIntegrationTest {
     }
 
     @Test
+    void AC10_shouldAcceptTheSameKeyBeforeAndAfterTheOtp() throws Exception {
+        fund(source, "2000");
+        String id = pendingId(transfer(alice, toIban(target, "600")));
+        String other = pendingId(transfer(alice, toIban(target, "700")));
+        String key = UUID.randomUUID().toString();
+
+        confirm(TestUsers.customer(alice), key, id).andExpect(status().isUnauthorized());
+        String first = content(confirm(TestUsers.strongCustomer(alice), key, id).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("EXECUTED")));
+        assertThat(content(confirm(TestUsers.strongCustomer(alice), key, id).andExpect(status().isOk())))
+                .isEqualTo(first);
+        confirm(TestUsers.strongCustomer(alice), key, other).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
+        mvc.perform(post(TRANSFERS + "/" + other + "/confirm").with(TestUsers.strongCustomer(alice)).with(csrf()))
+                .andExpect(status().isBadRequest());
+        assertBalances("1400.00", "600.00");
+    }
+
+    @Test
+    void AC10_shouldApplyOtpAndLimitBetweenOwnAccounts() throws Exception {
+        fund(source, "5000");
+        String savings = savingsAccount(alice);
+        transfer(alice, toOwnAccount(source, null, savings, "500")).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("EXECUTED"))
+                .andExpect(jsonPath("$.targetName").value("Compte épargne"));
+
+        String id = pendingId(transfer(alice, toOwnAccount(source, null, savings, "1500")));
+        confirmed(id, "EXECUTED", null);
+
+        refused(alice, toIban(target, "0.01"), 422, "DAILY_LIMIT_EXCEEDED");
+        assertThat(balances.balanceOf(ledgerAccount(savings))).isEqualTo(Money.of("2000", "EUR"));
+        assertBalances("3000.00", "0.00");
+    }
+
+    @Test
     void AC10_shouldCheckEverythingAgainOnConfirmation() throws Exception {
         String unfunded = pendingId(transfer(alice, toIban(target, "600")));
         confirmed(unfunded, "REJECTED", "INSUFFICIENT_FUNDS");
@@ -292,6 +328,11 @@ class TransfersIntegrationTest {
         String overLimit = pendingId(transfer(alice, toIban(target, "1900")));
         transfer(alice, toIban(target, "500")).andExpect(jsonPath("$.status").value("EXECUTED"));
         confirmed(overLimit, "REJECTED", "DAILY_LIMIT_EXCEEDED");
+
+        String closed = pendingId(transfer(alice, toIban(target, "600")));
+        setStatus(target, "CLOSED");
+        confirmed(closed, "REJECTED", "BENEFICIARY_NOT_FOUND");
+        setStatus(target, "ACTIVE");
 
         String frozen = pendingId(transfer(alice, toIban(target, "600")));
         setStatus(source, "FROZEN");
@@ -313,6 +354,9 @@ class TransfersIntegrationTest {
         housekeeping.expirePendingTransfers();
         confirmed(swept, "EXPIRED", null);
         confirmed(recent, "EXECUTED", null);
+        for (String id : List.of(late, swept)) {
+            audited("TransferExpired", id);
+        }
         assertBalances("1400.00", "600.00");
     }
 
@@ -360,6 +404,34 @@ class TransfersIntegrationTest {
         refused(alice, toPocket(source, pocket, "10"), 422, "ACCOUNT_NOT_ACTIVE");
         refused(alice, body(source, pocket, iban(target), "10"), 422, "ACCOUNT_NOT_ACTIVE");
         assertBalances("100.00", "0.00");
+    }
+
+    @Test
+    void AC12_shouldRefuseOwnFrozenAccountAsTarget() throws Exception {
+        fund(source, "100");
+        String savings = savingsAccount(alice);
+        setStatus(savings, "FROZEN");
+        refused(alice, toOwnAccount(source, null, savings, "10"), 422, "ACCOUNT_NOT_ACTIVE");
+        refused(alice, toIban(savings, "10"), 422, "ACCOUNT_NOT_ACTIVE");
+        assertBalances("100.00", "0.00");
+    }
+
+    @Test
+    void shouldRefusePocketFromAnotherOwnAccount() throws Exception {
+        String savings = savingsAccount(alice);
+        String pocket = pocket(alice, source);
+        refused(alice, body(savings, pocket, iban(target), "10"), 404, "POCKET_NOT_FOUND");
+    }
+
+    @Test
+    void shouldAuditRefusedRequest() throws Exception {
+        refused(alice, body(source, null, "FR7630006000011234567890189", "10"), 422, "BENEFICIARY_NOT_FOUND");
+        String payload = await().atMost(Duration.ofSeconds(5)).until(
+                () -> jdbc.sql("select payload::text from audit.audit_event where type = 'TransferRefused' "
+                                + "and payload ->> 'customerId' = ?")
+                        .param(customerId(source).toString()).query(String.class).list(),
+                rows -> rows.size() == 1).getFirst();
+        assertThat(payload).contains("BENEFICIARY_NOT_FOUND").doesNotContain("0189");
     }
 
     @Test
@@ -422,7 +494,12 @@ class TransfersIntegrationTest {
     }
 
     private ResultActions confirm(RequestPostProcessor user, String id) throws Exception {
-        return mvc.perform(post(TRANSFERS + "/" + id + "/confirm").with(user).with(csrf()));
+        return confirm(user, UUID.randomUUID().toString(), id);
+    }
+
+    private ResultActions confirm(RequestPostProcessor user, String key, String id) throws Exception {
+        return mvc.perform(post(TRANSFERS + "/" + id + "/confirm").with(user).with(csrf())
+                .header("Idempotency-Key", key));
     }
 
     private void confirmed(String id, String status, String rejectionCode) throws Exception {
@@ -506,6 +583,16 @@ class TransfersIntegrationTest {
         return idOf(mvc.perform(post("/api/v1/accounts/" + account + "/pockets").with(TestUsers.customer(subject))
                 .with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"" + UUID.randomUUID() + "\"}")).andExpect(status().isCreated()));
+    }
+
+    private String savingsAccount(String subject) throws Exception {
+        return idOf(mvc.perform(post("/api/v1/accounts").with(TestUsers.customer(subject)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"SAVINGS\"}"))
+                .andExpect(status().isCreated()));
+    }
+
+    private static String masked(String iban) {
+        return iban.substring(0, 4) + " **** **** **** **** ***" + iban.substring(23, 24) + " " + iban.substring(24);
     }
 
     private void fund(String account, String amount) {

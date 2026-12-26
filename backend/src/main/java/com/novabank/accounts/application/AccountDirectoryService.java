@@ -11,6 +11,7 @@ import com.novabank.accounts.domain.PocketException;
 import com.novabank.accounts.domain.PocketRepository;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,7 +37,8 @@ class AccountDirectoryService implements AccountDirectory {
     @Override
     @Transactional(readOnly = true)
     public PayableAccount ownAccount(UUID customerId, UUID accountId) {
-        return accounts.findByIdAndCustomerId(accountId, customerId).map(AccountDirectoryService::payable)
+        return accounts.findByIdAndCustomerId(accountId, customerId)
+                .map(account -> payable(account, account.label()))
                 .orElseThrow(AccountNotFoundException::new);
     }
 
@@ -51,25 +53,38 @@ class AccountDirectoryService implements AccountDirectory {
     @Override
     @Transactional(readOnly = true)
     public Optional<PayableAccount> findByIban(String iban) {
-        return accounts.findByIbanAndStatusNot(iban, AccountStatus.CLOSED).map(AccountDirectoryService::payable);
+        // Jamais le libellé : ce compte peut appartenir à un autre client.
+        return accounts.findByIbanAndStatusNot(iban, AccountStatus.CLOSED)
+                .map(account -> payable(account, account.iban().masked()));
     }
 
     @Override
     @Transactional(readOnly = true)
     public boolean isActive(UUID ledgerAccountId) {
-        return accounts.findByLedgerAccountId(ledgerAccountId).map(AccountDirectoryService::payable)
-                .or(() -> pockets.findByLedgerAccountId(ledgerAccountId).flatMap(pocket -> accounts
-                        .findById(pocket.accountId()).map(account -> payable(pocket, account))))
-                .map(PayableAccount::active).orElse(false);
+        return check(ledgerAccountId, account -> account.status() == AccountStatus.ACTIVE);
     }
 
-    private static PayableAccount payable(Account account) {
-        return new PayableAccount(account.ledgerAccountId(), account.customerId(), account.id(), false,
+    @Override
+    @Transactional(readOnly = true)
+    public boolean canReceive(UUID ledgerAccountId) {
+        return check(ledgerAccountId, account -> account.status() != AccountStatus.CLOSED);
+    }
+
+    /** Pour une pocket : elle doit être active, et son compte remplir la condition. */
+    private boolean check(UUID ledgerAccountId, Predicate<Account> condition) {
+        return accounts.findByLedgerAccountId(ledgerAccountId)
+                .or(() -> pockets.findByLedgerAccountId(ledgerAccountId).filter(Pocket::isActive)
+                        .flatMap(pocket -> accounts.findById(pocket.accountId())))
+                .filter(condition).isPresent();
+    }
+
+    private static PayableAccount payable(Account account, String name) {
+        return new PayableAccount(account.ledgerAccountId(), account.customerId(), account.id(), false, name,
                 account.status() == AccountStatus.ACTIVE);
     }
 
     private static PayableAccount payable(Pocket pocket, Account account) {
-        return new PayableAccount(pocket.ledgerAccountId(), account.customerId(), account.id(), true,
+        return new PayableAccount(pocket.ledgerAccountId(), account.customerId(), account.id(), true, pocket.name(),
                 pocket.isActive() && account.status() == AccountStatus.ACTIVE);
     }
 }

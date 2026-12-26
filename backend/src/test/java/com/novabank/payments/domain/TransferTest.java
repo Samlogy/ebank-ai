@@ -54,7 +54,7 @@ class TransferTest {
     void shouldRefuseTheSameAccountOnBothSides() {
         UUID account = UUID.randomUUID();
         assertThatThrownBy(() -> Transfer.create(UUID.randomUUID(), TransferKind.TRANSFER, account, account,
-                Money.of("1", "EUR"), null)).isInstanceOfSatisfying(TransferException.class,
+                "Compte courant", Money.of("1", "EUR"), null)).isInstanceOfSatisfying(TransferException.class,
                         refused -> assertThat(refused.code()).isEqualTo("SAME_ACCOUNT"));
     }
 
@@ -66,6 +66,6 @@ class TransferTest {
 
     private static Transfer transfer() {
         return Transfer.create(UUID.randomUUID(), TransferKind.TRANSFER, UUID.randomUUID(), UUID.randomUUID(),
-                Money.of("30", "EUR"), "Loyer");
+                "Compte courant", Money.of("30", "EUR"), "Loyer");
     }
 }
