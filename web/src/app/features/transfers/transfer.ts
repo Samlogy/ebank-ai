@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { problemOf } from '../../core/api/problem-detail';
 import { Money } from '../../shared/money.pipe';
-import { Account } from '../accounts/account';
+import { Account, accountName } from '../accounts/account';
 import { accessDenied } from '../accounts/accounts.service';
 
 export interface Transfer {
@@ -34,7 +34,6 @@ export interface Endpoint {
   readonly id: string;
   readonly accountId: string;
   readonly pocketId?: string;
-  /** Avec la fin de l'IBAN : plusieurs comptes peuvent porter le même libellé. */
   readonly name: string;
   readonly balance: Money;
 }
@@ -43,22 +42,18 @@ export interface Endpoint {
 export function endpointsOf(accounts: readonly Account[]): Endpoint[] {
   return accounts
     .filter(({ status }) => status === 'ACTIVE')
-    .map((account) => ({
-      ...account,
-      name: `${account.label} …${account.ibanMasked.replace(/\s/g, '').slice(-4)}`,
-    }))
     .flatMap((account) => [
       {
         id: account.id,
         accountId: account.id,
-        name: account.name,
+        name: accountName(account),
         balance: account.mainBalance,
       },
       ...account.pockets.map((pocket) => ({
         id: pocket.id,
         accountId: account.id,
         pocketId: pocket.id,
-        name: `${account.name} › ${pocket.name}`,
+        name: `${accountName(account)} › ${pocket.name}`,
         balance: pocket.balance,
       })),
     ]);

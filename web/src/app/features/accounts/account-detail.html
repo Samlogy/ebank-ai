@@ -36,6 +36,9 @@
     <dd>{{ details.bic }}</dd>
   </dl>
   <button type="button" [disabled]="busy()" (click)="copyRib()">Copier le RIB</button>
+  <p>
+    <a routerLink="/transactions" [queryParams]="{ accountId: details.id }">Voir les opérations</a>
+  </p>
 
   <h2 #pocketsTitle tabindex="-1">Pockets</h2>
   <ul class="cards">

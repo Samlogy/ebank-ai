@@ -28,7 +28,7 @@ Un **générateur de données** (profil `dev`) crée 12 mois d'historique réali
 - [x] **AC-6** — Given des filtres, When `GET /api/v1/transactions/export.csv`, Then un CSV (séparateur `;`, UTF-8 avec BOM, montants au format `1234,56`) est **streamé** (pas chargé en mémoire), max 10 000 lignes.
 - [ ] **AC-7** — Given le profil `dev` et une base vide, When le backend démarre avec `ebank.seed.enabled=true`, Then `alice` et `bob` ont 12 mois d'historique : salaire mensuel, loyer, ~60 paiements carte/mois chez ~40 commerçants réalistes, quelques virements entre eux et vers leurs pockets. Toutes les écritures passent par `LedgerCommands` (jamais d'insert direct).
 - [x] **AC-8** — Given 100 000 lignes en base, When une recherche filtrée paginée est faite, Then elle répond en < 150 ms (index vérifiés avec `EXPLAIN`).
-- [ ] **AC-9** — Web : page `/transactions` avec filtres (synchronisés dans l'URL), liste groupée par jour, défilement infini, détail en panneau latéral, bouton export.
+- [x] **AC-9** — Web : page `/transactions` avec filtres (synchronisés dans l'URL), liste groupée par jour, défilement infini, détail en panneau latéral, bouton export.
 
 ## 4. Contrat API
 ```yaml
@@ -112,6 +112,12 @@ Contraintes / index : `UNIQUE(ledger_entry_id, ledger_account_id)` (idempotence)
 
 ## 9. UI
 Filtres en chips, montants verts (IN) / neutres (OUT), icône par type, états vide et erreur.
+
+- **Adresse** : les filtres portent les mêmes noms que dans l'API. L'opération ouverte est dans `?transaction=<id>` : un lien, un rechargement et « Précédent » retrouvent la même vue.
+- **Filtres** : appliqués par le bouton « Filtrer », pas à chaque frappe. Le filtre `category` est lu dans l'adresse, mais son champ viendra avec SPEC-015.
+- **Jours** : regroupés à l'heure de Paris, comme les filtres.
+- **Défilement** : un bouton « Afficher la suite » charge aussi la page suivante, pour le clavier et les lecteurs d'écran.
+- **Export** : la page indique la limite de 10 000 lignes.
 
 ## 10. Hors périmètre
 Catégorisation (SPEC-015), relevés PDF (phase 3), recherche sémantique.

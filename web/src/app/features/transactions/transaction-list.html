@@ -1,0 +1,178 @@
+<h1 #title tabindex="-1">Mes opérations</h1>
+
+<form [formRoot]="form" class="filters" aria-label="Filtres">
+  <label>
+    Rechercher
+    <input
+      type="search"
+      id="filter-q"
+      placeholder="Libellé ou contrepartie"
+      [formField]="form.q"
+      [attr.aria-invalid]="form.q().invalid()"
+      [attr.aria-describedby]="form.q().invalid() ? 'filter-error' : null"
+    />
+  </label>
+  <label>
+    Compte
+    <select id="filter-account" [formField]="form.accountId">
+      <option value="">Tous</option>
+      @for (account of accounts(); track account.id) {
+        <option [value]="account.id">{{ accountName(account) }}</option>
+      }
+    </select>
+  </label>
+  <label>
+    Du
+    <input
+      type="date"
+      id="filter-from"
+      [formField]="form.from"
+      [attr.aria-invalid]="form.from().invalid()"
+      [attr.aria-describedby]="form.from().invalid() ? 'filter-error' : null"
+    />
+  </label>
+  <label>
+    Au
+    <input
+      type="date"
+      id="filter-to"
+      [formField]="form.to"
+      [attr.aria-invalid]="form.to().invalid()"
+      [attr.aria-describedby]="form.to().invalid() ? 'filter-error' : null"
+    />
+  </label>
+  <label>
+    Sens
+    <select id="filter-direction" [formField]="form.direction">
+      <option value="">Tous</option>
+      <option value="IN">Entrées</option>
+      <option value="OUT">Sorties</option>
+    </select>
+  </label>
+  <label>
+    Montant minimum
+    <input
+      type="text"
+      id="filter-min"
+      inputmode="decimal"
+      autocomplete="off"
+      [formField]="form.minAmount"
+      [attr.aria-invalid]="form.minAmount().invalid()"
+      [attr.aria-describedby]="form.minAmount().invalid() ? 'filter-error' : null"
+    />
+  </label>
+  <label>
+    Montant maximum
+    <input
+      type="text"
+      id="filter-max"
+      inputmode="decimal"
+      autocomplete="off"
+      [formField]="form.maxAmount"
+      [attr.aria-invalid]="form.maxAmount().invalid()"
+      [attr.aria-describedby]="form.maxAmount().invalid() ? 'filter-error' : null"
+    />
+  </label>
+  <button type="submit">Filtrer</button>
+  @if (form().errorSummary()[0]; as invalid) {
+    <!-- Angular refuse une date à moitié saisie, mais sans message. -->
+    <p class="error" id="filter-error">
+      {{ invalid.message ?? 'Date incomplète ou invalide.' }}
+    </p>
+  }
+</form>
+
+@if (chips().length > 0) {
+  <ul class="chips" aria-label="Filtres actifs">
+    @for (chip of chips(); track chip.key) {
+      <li>
+        <button
+          type="button"
+          [attr.aria-label]="'Retirer le filtre ' + chip.label"
+          (click)="remove(chip.key)"
+        >
+          {{ chip.label }} ✕
+        </button>
+      </li>
+    }
+    <li><button type="button" class="link" (click)="clear()">Tout effacer</button></li>
+  </ul>
+}
+
+<div class="layout" [class.with-panel]="selected()">
+  <section aria-label="Opérations">
+    @if (count() > 0) {
+      <p>
+        <button type="button" (click)="export()">Exporter en CSV</button>&ngsp;
+        <small>(les 10 000 plus récentes au maximum)</small>
+      </p>
+      @if (exportFailed()) {
+        <p role="alert">L'export a échoué. Veuillez réessayer.</p>
+      }
+    }
+
+    @for (day of days(); track day.label) {
+      <h2>{{ day.label }}</h2>
+      <ul class="rows">
+        @for (transaction of day.items; track transaction.id) {
+          <li>
+            <a
+              [id]="'transaction-' + transaction.id"
+              [routerLink]="[]"
+              [queryParams]="{ transaction: transaction.id }"
+              queryParamsHandling="merge"
+              [attr.aria-current]="transaction.id === selected() ? 'true' : null"
+            >
+              <span role="img" [attr.aria-label]="types[transaction.type].label">{{
+                types[transaction.type].icon
+              }}</span>
+              <span class="what">
+                <strong>{{ transaction.counterpartyName }}</strong>
+                <small>{{ transaction.label }}</small>
+                @if (transaction.pocketId || accounts().length > 1) {
+                  <small>{{ placeOf(transaction) }}</small>
+                }
+              </span>
+              <span class="amount" [class.in]="transaction.direction === 'IN'"
+                >{{ transaction.direction === 'IN' ? '+' : '−'
+                }}{{ transaction.amount | money }}</span
+              >
+            </a>
+          </li>
+        }
+      </ul>
+    }
+
+    <p #state role="status" tabindex="-1">
+      @if (loading()) {
+        Chargement de vos opérations…
+      } @else if (count() > 0 && !nextCursor() && !failed()) {
+        @if (chips().length > 0) {
+          Toutes les opérations trouvées sont affichées ({{ count() }}).
+        } @else {
+          Toutes vos opérations sont affichées ({{ count() }}).
+        }
+      } @else if (count() === 0 && !failed()) {
+        @if (chips().length > 0) {
+          Aucune opération ne correspond à ces filtres.
+        } @else {
+          Aucune opération pour l'instant.
+        }
+      }
+    </p>
+
+    @if (refusal(); as message) {
+      <p role="alert">{{ message }}</p>
+    } @else if (failed()) {
+      <p role="alert">Vos opérations n'ont pas pu être chargées.</p>
+      <button type="button" (click)="loadMore()">Réessayer</button>
+    } @else if (nextCursor()) {
+      <!-- Chargé au défilement ; le bouton sert au clavier et aux lecteurs d'écran. -->
+      <button type="button" #more (click)="loadMore()">Afficher la suite</button>
+    }
+  </section>
+
+  @if (selected(); as id) {
+    <app-transaction-detail [id]="id" [accounts]="accounts()" (closed)="close()" />
+  }
+</div>

@@ -1,0 +1,40 @@
+// Petit écran : un volet en bas, sinon le panneau serait sous toute la liste.
+:host {
+  position: fixed;
+  inset: auto 0 0;
+  max-height: 80vh;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 1rem;
+  border: 1px solid #d0d5dd;
+  border-radius: 0.5rem;
+  background: #fff;
+  box-shadow: 0 -0.25rem 1rem rgb(0 0 0 / 15%);
+
+  // Grand écran : à côté de la liste, et visible même après un défilement.
+  @media (min-width: 60rem) {
+    position: sticky;
+    inset: 1rem auto auto;
+    align-self: start;
+    max-height: calc(100vh - 2rem);
+    box-shadow: none;
+  }
+}
+
+h2 {
+  margin-top: 0;
+  font-size: 1rem;
+}
+
+dt {
+  font-weight: 600;
+}
+
+dd {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.in {
+  color: #067647;
+}

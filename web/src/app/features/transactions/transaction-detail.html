@@ -1,0 +1,49 @@
+<aside aria-labelledby="transaction-title">
+  <h2 #title id="transaction-title" tabindex="-1">Détail de l'opération</h2>
+  @if (notFound()) {
+    <p role="alert">Cette opération est introuvable.</p>
+  } @else if (refusal()) {
+    <p role="alert">{{ refusal() }}</p>
+  } @else if (transaction.error()) {
+    <p role="alert">Le détail n'a pas pu être chargé.</p>
+    <button type="button" (click)="transaction.reload()">Réessayer</button>
+  } @else if (transaction.hasValue()) {
+    @let details = transaction.value();
+    <dl>
+      <dt>Montant</dt>
+      <dd>
+        <strong [class.in]="details.direction === 'IN'"
+          >{{ details.direction === 'IN' ? '+' : '−' }}{{ details.amount | money }}</strong
+        >
+      </dd>
+      <dt>{{ details.direction === 'IN' ? 'De' : 'Vers' }}</dt>
+      <dd>
+        {{ details.counterpartyName }}
+        @if (details.counterpartyIbanMasked) {
+          <br />{{ details.counterpartyIbanMasked }}
+        }
+      </dd>
+      <dt>Libellé</dt>
+      <dd>{{ details.label }}</dd>
+      <dt>Type</dt>
+      <dd>{{ types[details.type].label }}</dd>
+      <dt>Date</dt>
+      <dd>{{ bookedAt() }}</dd>
+      @if (place()) {
+        <dt>Compte</dt>
+        <dd>{{ place() }}</dd>
+      }
+      @if (details.category) {
+        <dt>Catégorie</dt>
+        <dd>
+          <a [routerLink]="[]" [queryParams]="{ category: details.category }">{{
+            details.category
+          }}</a>
+        </dd>
+      }
+    </dl>
+  } @else {
+    <p role="status">Chargement…</p>
+  }
+  <button type="button" (click)="closed.emit()">Fermer</button>
+</aside>

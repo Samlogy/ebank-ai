@@ -66,6 +66,14 @@ describe('appConfig', () => {
     expect(goTo).toHaveBeenCalledExactlyOnceWith(LOGIN_URL);
   });
 
+  it('AC9 should protect /transactions and keep its filters', async () => {
+    const user = { id: '1', username: 'alice', email: 'a@example.test', roles: ['CUSTOMER'] };
+    expect(await start(200, user, '/transactions?q=loyer')).toContain('« loyer »');
+    TestBed.resetTestingModule();
+    expect(await start(401, null, '/transactions')).not.toContain('Chargement');
+    expect(goTo).toHaveBeenCalledExactlyOnceWith(LOGIN_URL);
+  });
+
   it('should show the home page without login during an outage', async () => {
     expect(await start(500, null)).toContain('Bienvenue');
     expect(TestBed.inject(Router).url).toBe('/');
