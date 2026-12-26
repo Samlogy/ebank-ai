@@ -31,6 +31,12 @@ export const routes: Routes = [
       import('./features/transfers/transfer-detail').then((m) => m.TransferDetail),
   },
   {
+    path: 'transactions',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/transactions/transaction-list').then((m) => m.TransactionList),
+  },
+  {
     path: 'profile',
     canActivate: [authGuard],
     loadComponent: () => import('./features/profile/profile').then((m) => m.Profile),

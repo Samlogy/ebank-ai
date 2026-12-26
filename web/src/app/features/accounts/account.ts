@@ -34,6 +34,11 @@ export interface CreatePocketRequest {
   readonly goalAmount?: Money;
 }
 
+/** Avec la fin de l'IBAN : plusieurs comptes peuvent porter le même libellé. */
+export function accountName({ label, ibanMasked }: Account): string {
+  return `${label} …${ibanMasked.replace(/\s/g, '').slice(-4)}`;
+}
+
 export const ACCOUNT_TYPE_LABELS: Record<Account['type'], string> = {
   CHECKING: 'Compte courant',
   SAVINGS: 'Compte épargne',
