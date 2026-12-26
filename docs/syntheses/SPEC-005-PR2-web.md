@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| PR | SPEC-005 (2/3), vers `develop` |
+| PR | [#16](https://github.com/Samlogy/ebank-ai/pull/16), vers `develop` |
 | Spec | [SPEC-005](../specs/SPEC-005-transaction-history.md), il reste les données de démo (PR 3) |
 | Tests | 129 tests web au vert, et le parcours complet essayé dans Chromium |
 
