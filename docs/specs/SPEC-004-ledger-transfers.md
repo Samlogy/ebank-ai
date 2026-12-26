@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Statut | In Review |
+| Statut | Done |
 | Module(s) | `ledger`, `payments` |
 | Phase / semaine | Phase 1 / S2 |
 | Implémenté par | Claude, à la demande du développeur le 26/12/2026 (les zones 🧠 restent réservées pour les autres specs) |

@@ -26,6 +26,11 @@ class AuditRecorder {
                 ActorType.HUMAN, json.writeValueAsString(event), occurredAt));
     }
 
+    /** Un employé n'a pas de profil client : son identifiant Keycloak est dans l'événement. */
+    void byEmployee(Object event, Instant occurredAt) {
+        byCustomer(null, event, occurredAt);
+    }
+
     void bySystem(String type, Object payload, Instant occurredAt) {
         trail.append(new AuditEvent(UUID.randomUUID(), type, null, ActorType.SYSTEM,
                 json.writeValueAsString(payload), occurredAt));

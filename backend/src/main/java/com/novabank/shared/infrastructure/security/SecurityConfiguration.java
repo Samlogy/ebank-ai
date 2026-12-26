@@ -24,6 +24,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 class SecurityConfiguration {
 
     private static final String LOGIN_URL = "/oauth2/authorization/keycloak";
+    private static final String ADMIN_API = "/api/v1/admin/**";
     private static final RequestMatcher API = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
 
     private final HandlerExceptionResolver errors;
@@ -42,7 +43,9 @@ class SecurityConfiguration {
         return http
                 .securityMatcher(request -> API.matches(request) && hasBearerToken(
                         request.getHeader(HttpHeaders.AUTHORIZATION)))
-                .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(ADMIN_API).hasRole("ADMIN")
+                        .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // Pas de cookie sur cette chaîne, donc pas de risque CSRF.
                 .csrf(csrf -> csrf.disable())
@@ -67,7 +70,7 @@ class SecurityConfiguration {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
-                        .requestMatchers("/actuator/**").hasRole("ADMIN")
+                        .requestMatchers("/actuator/**", ADMIN_API).hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .csrf(csrf -> csrf.spa())
                 // Sans cela, un 401 sur /api/v1/me serait rejoué comme page d'arrivée après le login.

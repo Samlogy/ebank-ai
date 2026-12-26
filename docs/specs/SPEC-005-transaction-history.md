@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Statut | Ready |
+| Statut | In Progress |
 | Module(s) | `transactions` (nouveau module de lecture), `ledger` (publication d'événement) |
 | Phase / semaine | Phase 1 / S3 |
 | Implémenté par | Claude |
@@ -20,14 +20,14 @@ Un **générateur de données** (profil `dev`) crée 12 mois d'historique réali
 - En tant que **développeur**, je veux un historique réaliste en une commande.
 
 ## 3. Critères d'acceptation
-- [ ] **AC-1** — Given une écriture ledger passée, When l'événement `LedgerEntryPosted` est consommé, Then une ligne `transaction_view` est créée **par compte client concerné** (un virement entre deux clients = une ligne débit chez l'un, une ligne crédit chez l'autre). Rejouer l'événement ne crée pas de doublon.
-- [ ] **AC-2** — Given un client, When `GET /api/v1/transactions?accountId=…`, Then seules ses transactions sont renvoyées, triées par date décroissante, en **pagination par curseur** (`cursor`, `limit` ≤ 100).
-- [ ] **AC-3** — Given les filtres `from`, `to`, `direction` (IN/OUT), `minAmount`, `maxAmount`, `category`, `q` (texte sur libellé et contrepartie), When ils sont combinés, Then le résultat respecte tous les filtres (un seul endpoint).
-- [ ] **AC-4** — Given `from > to` ou une période > 24 mois, Then `400`.
-- [ ] **AC-5** — Given une transaction d'un autre client, When `GET /api/v1/transactions/{id}`, Then `404`.
-- [ ] **AC-6** — Given des filtres, When `GET /api/v1/transactions/export.csv`, Then un CSV (séparateur `;`, UTF-8 avec BOM, montants au format `1234,56`) est **streamé** (pas chargé en mémoire), max 10 000 lignes.
+- [x] **AC-1** — Given une écriture ledger passée, When l'événement `LedgerEntryPosted` est consommé, Then une ligne `transaction_view` est créée **par compte client concerné** (un virement entre deux clients = une ligne débit chez l'un, une ligne crédit chez l'autre). Rejouer l'événement ne crée pas de doublon.
+- [x] **AC-2** — Given un client, When `GET /api/v1/transactions?accountId=…`, Then seules ses transactions sont renvoyées, triées par date décroissante, en **pagination par curseur** (`cursor`, `limit` ≤ 100).
+- [x] **AC-3** — Given les filtres `from`, `to`, `direction` (IN/OUT), `minAmount`, `maxAmount`, `category`, `q` (texte sur libellé et contrepartie), When ils sont combinés, Then le résultat respecte tous les filtres (un seul endpoint).
+- [x] **AC-4** — Given `from > to` ou une période > 24 mois, Then `400`.
+- [x] **AC-5** — Given une transaction d'un autre client, When `GET /api/v1/transactions/{id}`, Then `404`.
+- [x] **AC-6** — Given des filtres, When `GET /api/v1/transactions/export.csv`, Then un CSV (séparateur `;`, UTF-8 avec BOM, montants au format `1234,56`) est **streamé** (pas chargé en mémoire), max 10 000 lignes.
 - [ ] **AC-7** — Given le profil `dev` et une base vide, When le backend démarre avec `ebank.seed.enabled=true`, Then `alice` et `bob` ont 12 mois d'historique : salaire mensuel, loyer, ~60 paiements carte/mois chez ~40 commerçants réalistes, quelques virements entre eux et vers leurs pockets. Toutes les écritures passent par `LedgerCommands` (jamais d'insert direct).
-- [ ] **AC-8** — Given 100 000 lignes en base, When une recherche filtrée paginée est faite, Then elle répond en < 150 ms (index vérifiés avec `EXPLAIN`).
+- [x] **AC-8** — Given 100 000 lignes en base, When une recherche filtrée paginée est faite, Then elle répond en < 150 ms (index vérifiés avec `EXPLAIN`).
 - [ ] **AC-9** — Web : page `/transactions` avec filtres (synchronisés dans l'URL), liste groupée par jour, défilement infini, détail en panneau latéral, bouton export.
 
 ## 4. Contrat API
@@ -54,10 +54,13 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/Transaction" } }
                   nextCursor: { type: string, nullable: true }
+        "400": { description: "VALIDATION_ERROR, INVALID_PERIOD, INVALID_AMOUNT_RANGE ou INVALID_CURSOR" }
   /api/v1/transactions/{transactionId}:
-    get: { summary: Détail }
+    get: { summary: Détail, responses: { "404": { description: TRANSACTION_NOT_FOUND } } }
   /api/v1/transactions/export.csv:
     get: { summary: Export CSV (mêmes filtres) }
+  /api/v1/admin/transactions/rebuild:
+    post: { summary: Reconstruire depuis le ledger (rôle ADMIN), renvoie le nombre d'écritures relues }
 components:
   schemas:
     Transaction:
@@ -81,8 +84,8 @@ components:
 Schéma `transactions`, table `transaction_view` :
 `id UUID PK`, `customer_id`, `account_id`, `pocket_id`, `ledger_entry_id`, `ledger_account_id`, `direction`, `amount NUMERIC(19,4)` (positif),
 `currency`, `label`, `counterparty_name`, `counterparty_iban_masked`, `type`, `category`, `category_source [RULE|AI|USER]`, `merchant`,
-`booked_at`, `reference_type`, `reference_id`, `search_vector TSVECTOR` (french, généré).
-Contraintes / index : `UNIQUE(ledger_entry_id, ledger_account_id)` (idempotence), `(customer_id, account_id, booked_at DESC, id DESC)`, GIN sur `search_vector`, `(customer_id, category, booked_at)`.
+`booked_at`, `reference_type`, `reference_id`, `search_vector TSVECTOR` (french, généré), `search_text TEXT` (minuscules, généré).
+Contraintes / index : `UNIQUE(ledger_entry_id, ledger_account_id)` (idempotence), `(customer_id, account_id, booked_at DESC, id DESC)`, `(customer_id, booked_at DESC, id DESC)` pour la liste sans compte, GIN sur `search_vector`, GIN trigramme sur `search_text`, `(customer_id, category, booked_at)`.
 
 ## 6. Événements
 | Événement | Publié par | Payload | Consommateurs |
@@ -94,10 +97,17 @@ Contraintes / index : `UNIQUE(ledger_entry_id, ledger_account_id)` (idempotence)
 - La contrepartie est résolue via `accounts.api` (propriétaire du compte ledger opposé) ou via les métadonnées de l'écriture (commerçant pour un paiement carte). Si un ledger account n'appartient à aucun client (compte interne de la banque), pas de ligne.
 - Curseur : encodage Base64 opaque de `(booked_at, id)` — pas d'offset.
 - Le générateur de seed crée les comptes ledger internes `BANK_MERCHANT_SETTLEMENT` et `BANK_PAYROLL` (contreparties).
-- La recherche `q` utilise `plainto_tsquery('french', q)` + `pg_trgm` pour les noms de commerçants.
+- La recherche `q` utilise `plainto_tsquery('french', q)` + `pg_trgm` pour les noms de commerçants. Elle trouve les mots accordés et les morceaux de mots, mais pas un mot tapé sans ses accents.
+- **Dates** : `from` et `to` sont des jours à Paris, `to` inclus. Sans `to`, la période de 24 mois se compte jusqu'à aujourd'hui.
+- **Contrepartie** : pour un autre client, prénom et nom du titulaire et IBAN masqué, jamais le libellé de son compte. Pour ses propres comptes, leur libellé. Sans nom connu : « Client NovaBank », jamais l'identifiant de connexion. Plusieurs clients en face : « Plusieurs comptes ». Pour un compte interne sans métadonnée : `NovaBank`. Les noms sont ceux du jour de l'opération.
+- **Métadonnées d'une écriture** : `merchant` (paiement carte) et `counterparty` (autre contrepartie extérieure, ex. un employeur).
+- **Extourne** : une nouvelle ligne de type `OTHER`, « Annulation : … ». La ligne d'origine reste.
+- **Mouvement de pocket** : deux lignes pour le même client, une par côté.
+- **`TransactionRecorded`** peut être publié deux fois pour le même `transactionId`. L'identifiant ne change jamais, même après une reconstruction.
+- **Export** : les 10 000 lignes les plus récentes. Un libellé qui commence par `=`, `+`, `-` ou `@` est précédé d'une apostrophe : il peut venir d'un autre client, et un tableur l'exécuterait.
 
 ## 8. Exigences non fonctionnelles
-- Projection idempotente et rejouable : commande d'administration `POST /api/v1/admin/transactions/rebuild` (rôle ADMIN) qui reconstruit depuis le ledger.
+- Projection idempotente et rejouable : commande d'administration `POST /api/v1/admin/transactions/rebuild` (rôle ADMIN) qui reconstruit depuis le ledger. Elle ne supprime rien, ne publie pas `TransactionRecorded`, et ne touche ni aux contreparties, ni aux commerçants, ni aux catégories déjà connus : le ledger ne les conserve pas. Elle est auditée (`TransactionsRebuilt`).
 - L'export CSV est audité (`TransactionsExported`).
 
 ## 9. UI

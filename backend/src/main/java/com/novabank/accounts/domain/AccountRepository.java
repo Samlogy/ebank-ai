@@ -1,5 +1,6 @@
 package com.novabank.accounts.domain;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,11 +17,13 @@ public interface AccountRepository {
 
     Optional<Account> findByLedgerAccountId(UUID ledgerAccountId);
 
+    List<Account> findByLedgerAccountIdIn(Collection<UUID> ledgerAccountIds);
+
     Optional<Account> findById(UUID id);
 
-    long countByCustomerIdAndTypeAndStatusNot(UUID customerId, AccountType type, AccountStatus excluded);
+    List<Account> findByIdIn(Collection<UUID> ids);
 
-    long nextAccountNumber();
+    long countByCustomerIdAndTypeAndStatusNot(UUID customerId, AccountType type, AccountStatus excluded);
 
     /**
      * Met en file les opérations d'un même client sur ses comptes et pockets, jusqu'à la fin de la transaction.

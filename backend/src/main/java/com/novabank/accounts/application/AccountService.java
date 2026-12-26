@@ -107,10 +107,9 @@ public class AccountService {
     private Account open(UUID customerId, AccountType type) {
         UUID id = UUID.randomUUID();
         UUID ledgerAccountId = ledgerCommands.openLedgerAccount(LedgerOwnerType.CUSTOMER_ACCOUNT, id, Account.EUR);
-        Iban iban = Iban.french(BANK_CODE, BRANCH_CODE, accounts.nextAccountNumber());
+        Iban iban = Iban.random(BANK_CODE, BRANCH_CODE);
         Account account = accounts.save(Account.open(id, customerId, type, iban, ledgerAccountId));
         events.publishEvent(new AccountOpened(id, customerId, type.name(), account.openedAt()));
-        // Pas d'IBAN, même masqué : les numéros se suivent, 4 caractères suffiraient à retrouver le compte.
         log.info("Compte ouvert : id={}, type={}", id, type);
         return account;
     }

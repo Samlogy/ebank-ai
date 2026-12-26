@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| PR | [#14](https://github.com/Samlogy/ebank-ai/pull/14), vers `develop` |
+| PR | [#14](https://github.com/Samlogy/ebank-ai/pull/14), mergée (squash) dans `develop` le 26/12/2026 |
 | Spec | [SPEC-004](../specs/SPEC-004-ledger-transfers.md), terminée avec cette PR |
 | Tests | 103 tests web au vert, et le parcours complet essayé dans Chromium |
 

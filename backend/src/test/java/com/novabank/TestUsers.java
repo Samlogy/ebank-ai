@@ -10,7 +10,7 @@ public final class TestUsers {
     private TestUsers() {
     }
 
-    /** Session web d'Alice Martin, avec un sujet Keycloak propre à chaque test. */
+    /** Session web d'Alice Martin, ou de Bob Durand si le sujet commence par {@code bob}. */
     public static RequestPostProcessor customer(String subject) {
         return session(subject, "password");
     }
@@ -20,9 +20,16 @@ public final class TestUsers {
         return session(subject, "otp");
     }
 
+    /** Employé sans profil client. */
+    public static RequestPostProcessor admin(String subject) {
+        return oidcLogin().idToken(token -> token.subject(subject).claim("preferred_username", "admin"))
+                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    }
+
     private static RequestPostProcessor session(String subject, String acr) {
         return oidcLogin().idToken(token -> token.subject(subject).claim("preferred_username", "alice")
-                        .claim("email", "alice@example.test").claim("given_name", "Alice").claim("family_name", "Martin")
+                        .claim("email", "alice@example.test").claim("given_name", subject.startsWith("bob") ? "Bob" : "Alice")
+                        .claim("family_name", subject.startsWith("bob") ? "Durand" : "Martin")
                         .claim("acr", acr))
                 .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"));
     }

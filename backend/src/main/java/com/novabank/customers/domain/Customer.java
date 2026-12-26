@@ -12,6 +12,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -89,8 +90,13 @@ public class Customer {
     }
 
     public String displayName() {
-        String fullName = Stream.of(firstName, lastName).filter(Objects::nonNull).collect(Collectors.joining(" "));
-        return fullName.isBlank() ? username : fullName;
+        return fullName().orElse(username);
+    }
+
+    /** Vide si Keycloak n'a fourni ni prénom ni nom. */
+    public Optional<String> fullName() {
+        return Optional.of(Stream.of(firstName, lastName).filter(Objects::nonNull).collect(Collectors.joining(" ")))
+                .filter(name -> !name.isBlank());
     }
 
     /** Précision de PostgreSQL : la valeur relue est identique à la valeur écrite. */

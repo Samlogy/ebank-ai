@@ -163,6 +163,13 @@ class SecurityIntegrationTest {
     }
 
     @Test
+    void shouldReserveAdminApiToAdministratorsWithABearerJwtToo() throws Exception {
+        mvc.perform(post("/api/v1/admin/transactions/rebuild").header(HttpHeaders.AUTHORIZATION, "Bearer "
+                + ISSUER.token(ISSUER.uri(), "ebank-api", Instant.now().plusSeconds(300))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void AC6_shouldAcceptBearerJwt() throws Exception {
         mvc.perform(get("/api/v1/me").header(HttpHeaders.AUTHORIZATION, "Bearer "
                         + ISSUER.token(ISSUER.uri(), "ebank-api", Instant.now().plusSeconds(300))))

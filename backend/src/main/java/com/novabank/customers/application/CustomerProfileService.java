@@ -6,6 +6,7 @@ import com.novabank.customers.domain.Address;
 import com.novabank.customers.domain.Customer;
 import com.novabank.customers.domain.CustomerRepository;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,6 +36,12 @@ public class CustomerProfileService implements CustomerDirectory {
     @Transactional(readOnly = true)
     public String displayNameOf(UUID customerId) {
         return get(customerId).displayName();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> fullNameOf(UUID customerId) {
+        return get(customerId).fullName();
     }
 
     /** {@code null} laisse le champ inchangé. */

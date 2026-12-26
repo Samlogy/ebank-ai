@@ -10,8 +10,8 @@ Respecter l'ordre : chaque spec dépend des précédentes (voir le champ « Dép
 | S1 | [SPEC-001](specs/SPEC-001-project-setup.md) | Setup : backend, web, BFF Keycloak, ArchUnit, CI | 🤖 | Done |
 | S1 | [SPEC-002](specs/SPEC-002-customer-profile.md) | Profil client, provisioning, audit minimal | 🤖 | Done |
 | S1–2 | [SPEC-003](specs/SPEC-003-accounts-pockets.md) | Comptes, IBAN, pockets | 🤖 | Done |
-| S2 | [SPEC-004](specs/SPEC-004-ledger-transfers.md) | **Ledger double entrée + virements internes + SCA** | 🤖 | In Review |
-| S3 | [SPEC-005](specs/SPEC-005-transaction-history.md) | Historique (projection CQRS, filtres, curseur, CSV) + données de démo | 🤖 | Ready |
+| S2 | [SPEC-004](specs/SPEC-004-ledger-transfers.md) | **Ledger double entrée + virements internes + SCA** | 🤖 | Done |
+| S3 | [SPEC-005](specs/SPEC-005-transaction-history.md) | Historique (projection CQRS, filtres, curseur, CSV) + données de démo | 🤖 | In Progress |
 | S3 | [SPEC-006](specs/SPEC-006-bulk-transfer.md) | Virement groupé | 🧠/🤖 | Ready |
 | S3 | [SPEC-007](specs/SPEC-007-cards.md) | Cartes simulées + simulateur d'autorisation | 🤖 | Ready |
 | S4 | [SPEC-008](specs/SPEC-008-realtime-conversations.md) | Conversations temps réel (WebSocket/STOMP, streaming) | 🤖 | Ready |

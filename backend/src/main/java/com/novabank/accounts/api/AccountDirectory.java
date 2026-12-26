@@ -1,9 +1,11 @@
 package com.novabank.accounts.api;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
-/** Comptes et pockets utilisables dans un virement. */
+/** Comptes et pockets, pour les modules qui déplacent ou affichent de l'argent. */
 public interface AccountDirectory {
 
     /**
@@ -26,4 +28,7 @@ public interface AccountDirectory {
 
     /** Peut être crédité : un compte bloqué, oui ; un compte ou une pocket clôturés, non. */
     boolean canReceive(UUID ledgerAccountId);
+
+    /** Un compte interne de la banque, ou inconnu, est absent du résultat. */
+    Map<UUID, LedgerAccountOwner> ownersOf(Set<UUID> ledgerAccountIds);
 }
