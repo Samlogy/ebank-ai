@@ -72,9 +72,14 @@ paths:
   /api/v1/transfers/{transferId}/confirm:
     post:
       summary: Confirmer après SCA
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: "EXECUTED, REJECTED ou EXPIRED ; un virement déjà terminé est renvoyé tel quel" }
         "401": { description: "Step-up toujours requis" }
+        "404": { description: "TRANSFER_NOT_FOUND" }
+        "409": { description: "CONCURRENT_UPDATE : le virement vient d'expirer, relire son statut" }
+        "422": { description: "IDEMPOTENCY_KEY_REUSED" }
 ```
 
 ## 5. Modèle de données
@@ -85,12 +90,13 @@ Schéma `ledger` :
 - `ledger_balance(ledger_account_id PK, balance NUMERIC(19,4), version)` — projection mise à jour **dans la même transaction**
 
 Schéma `payments` :
-- `transfer(id, customer_id, kind[TRANSFER|POCKET_MOVE], source_ledger_account_id, target_ledger_account_id, amount, currency, label, status, rejection_code, journal_entry_id, created_at, executed_at, version)`
+- `transfer(id, customer_id, kind[TRANSFER|POCKET_MOVE], source_ledger_account_id, target_ledger_account_id, target_name, amount, currency, label, status, rejection_code, journal_entry_id, created_at, executed_at, version)`
 - `idempotency_key(key, customer_id, request_hash, response_status, response_body JSONB, created_at)` — PK (`customer_id`, `key`), purge après 24 h
 
 ## 6. Événements
 - `ledger` publie **`LedgerEntryPosted`** (`entryId`, `type`, `reversalOf`, `referenceType/Id`, `description`, `postings[]`, `metadata` ex. commerçant, `occurredAt`) pour **chaque** écriture → consommé par `transactions` (SPEC-005) et `audit`.
-- `payments` publie `TransferExecuted`, `TransferRejected`, `TransferPendingSca` → `notifications`, `audit`.
+- `payments` publie `TransferExecuted`, `TransferRejected`, `TransferPendingSca`, `TransferExpired` → `notifications`, `audit`.
+- `payments` publie aussi `TransferRefused` (client et code, sans IBAN) quand une demande est refusée sans virement enregistré → `audit`.
 - SPEC-010 ajoutera le statut `PENDING_CONFIRMATION` (virement préparé par l'IA) : garder la machine d'états extensible.
 
 ## 7. Règles métier et cas limites
@@ -106,10 +112,14 @@ Schéma `payments` :
 - **Refus du ledger** : il annule toute la transaction de l'appelant. `payments` enregistre donc le virement `REJECTED` dans une autre transaction.
 - **File d'attente par client** : un virement prend le même verrou que l'ouverture et la clôture des comptes et pockets (`AccountDirectory.lock`). L'idempotence, le plafond et la clôture d'une pocket se contrôlent ainsi sans course.
 - **Mouvement de pocket** (`POCKET_MOVE`, AC-11) : les deux côtés appartiennent au client, et l'un est une pocket. Une pocket qui paie un tiers suit les règles normales.
-- **Idempotence** : les réponses `201` et `401` sont rejouées à l'identique pendant 24 h. Les refus `4xx` sans virement sont réévalués.
-- **Confirmation** : le compte source, le plafond et le solde sont contrôlés à nouveau. Un refus donne un virement `REJECTED`.
+- **Idempotence** : les réponses `201` et `401` sont rejouées à l'identique pendant 24 h. Les refus `4xx` sans virement sont réévalués. La confirmation suit la même règle, sauf son `401`, qui n'est pas mémorisé : la même clé ressert après la saisie du code.
+- **Virement expiré** : pour recommencer, il faut une nouvelle clé. L'ancienne redonne l'identifiant du virement expiré.
+- **Confirmation** : le compte source, le bénéficiaire, le plafond et le solde sont contrôlés à nouveau. Un refus donne un virement `REJECTED`.
 - **Authentification forte** : `acr = otp`, valable pour toute la session web. Keycloak redemande un code à chaque step-up ; le premier fait enrôler l'application OTP.
-- **Bénéficiaire** : un compte clôturé donne `BENEFICIARY_NOT_FOUND`. Un compte bloqué est crédité normalement, pour ne pas révéler le blocage.
+- **Seuil OTP non cumulatif** : il porte sur chaque virement (AC-10). Quatre virements de 500 € passent donc sans code, dans la limite du plafond journalier.
+- **`targetName`** : ce que le client voit avant de confirmer. C'est le libellé de son propre compte ou de sa pocket, ou l'IBAN masqué quand la cible est donnée par IBAN.
+- **Mot de passe oublié** : le flux Keycloak ne propose pas de remplacer l'OTP. L'accès à la boîte mail suffirait sinon à contourner le step-up.
+- **Bénéficiaire** : un compte clôturé donne `BENEFICIARY_NOT_FOUND`. Un compte bloqué est crédité normalement, pour ne pas révéler le blocage. Un compte du client lui-même doit être actif, même désigné par son IBAN.
 - **Bases locales existantes** : les comptes ouverts avec l'ancien bouchon sont absents du ledger, et `GET /accounts` répond 500. Recréer la base.
 - L'audit d'une écriture ne contient ni `description` ni `metadata`, qui peuvent porter des données personnelles.
 

@@ -20,9 +20,9 @@ Il n'y a pas encore d'écran : c'est l'objet de la PR 3. Aucun compte n'est appr
 |---|---|
 | `payments` | Créer, consulter et confirmer un virement ; idempotence ; plafond ; expiration |
 | `accounts` | `AccountDirectory` : comptes et pockets utilisables par les virements |
-| Keycloak | Flux « mot de passe, puis OTP à la demande » |
+| Keycloak | Flux « mot de passe, puis OTP à la demande » ; « mot de passe oublié » ne touche pas à l'OTP |
 | Connexion web | `?step_up=true` demande un OTP, `return_to` ramène sur la page du virement |
-| `audit` | `TransferExecuted`, `TransferRejected`, `TransferPendingSca`, sans IBAN ni libellé |
+| `audit` | `TransferExecuted`, `TransferRejected`, `TransferPendingSca`, `TransferExpired`, `TransferRefused`, sans IBAN ni libellé |
 
 ## 3. Comment ça marche
 
@@ -32,7 +32,7 @@ stateDiagram-v2
     [*] --> REJECTED: solde insuffisant
     [*] --> PENDING_SCA: plus de 500 € sans OTP
     PENDING_SCA --> EXECUTED: confirmé avec OTP
-    PENDING_SCA --> REJECTED: solde, plafond ou compte bloqué entre-temps
+    PENDING_SCA --> REJECTED: solde, plafond ou l'un des comptes a changé entre-temps
     PENDING_SCA --> EXPIRED: 10 minutes sans confirmation
 ```
 
@@ -53,19 +53,34 @@ stateDiagram-v2
 | Virement refusé faute de solde | Enregistré dans une seconde transaction | La même transaction | Le refus du ledger annule la première |
 | Durée de l'authentification OTP | Toute la session web | Un OTP par virement | C'est ce que demande la spec |
 | Compte bénéficiaire bloqué | Crédité normalement | Refusé | Le refus révélerait le blocage à un tiers |
+| Clé d'idempotence à la confirmation | Exigée, mais un `401` n'est pas mémorisé | Mémoriser toutes les réponses | La même clé doit resservir après la saisie du code |
 | Retour après l'OTP | Chemin interne seulement | N'importe quelle adresse | Une adresse externe permettrait un hameçonnage |
 
 ## 5. Vérifications
 
 - **Concurrence :** 50 virements de 10 € sur un solde de 100 € donnent 10 exécutés et 40 refusés, et un solde de 0 €.
 - **Clôture d'une pocket pendant un virement :** la dette de SPEC-003 est réglée. L'un des deux est toujours refusé.
-- **OTP :** essayé sur un vrai Keycloak jetable, avec enrôlement puis nouvelle demande. Le parcours complet dans un navigateur n'a pas été essayé.
+- **OTP :** essayé sur un vrai Keycloak jetable, avec enrôlement puis nouvelle demande.
+- **Parcours complet par script HTTP**, avant les corrections de la relecture : un virement de 600 € donne `401`, puis OTP, retour et exécution. Il n'a pas été essayé dans un navigateur.
+- **Mot de passe oublié :** avec le flux fourni par Keycloak, le lien reçu par mail proposait un nouvel OTP. Avec le nôtre, il ne propose que le mot de passe.
+
+### Relecture
+
+Aucun point bloquant. Corrigé ensuite :
+
+- le bénéficiaire est revérifié à la confirmation, et son nom ou son IBAN masqué est affiché ;
+- les refus et les expirations sont audités ;
+- `Idempotency-Key` est exigée à la confirmation ;
+- « mot de passe oublié » ne permet plus de remplacer l'OTP.
 
 ## 6. Écarts et dette
 
 | Point | Quand |
 |---|---|
 | Un OTP saisi vaut pour tous les virements de la session | À décider |
+| Le seuil OTP porte sur chaque virement : 4 × 500 € passent sans code | À décider (AC-10 est respecté à la lettre) |
+| Pas de délai maximal d'attente du verrou client : beaucoup de demandes simultanées d'un même client peuvent occuper les connexions à la base | À décider |
+| Un client qui perd son application OTP doit passer par un administrateur | À décider |
 | Aucun solde de démonstration | SPEC-005 |
 | Premier enrôlement OTP protégé par le seul mot de passe | À décider |
 | Un refus `4xx` n'est pas mémorisé par la clé d'idempotence | Accepté : aucun argent n'a bougé |
