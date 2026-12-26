@@ -42,13 +42,27 @@ public class JournalEntry {
     protected JournalEntry() {
     }
 
-    /** @param description libellé, ou {@code null} */
+    /** Écriture à la date du moment. */
     public static JournalEntry of(String type, String referenceType, UUID referenceId, String description,
             Collection<Movement> movements) {
+        return of(type, referenceType, referenceId, description, movements, null);
+    }
+
+    /**
+     * @param description libellé, ou {@code null}
+     * @param occurredAt  date passée, pour reprendre un historique, ou {@code null} pour maintenant
+     */
+    public static JournalEntry of(String type, String referenceType, UUID referenceId, String description,
+            Collection<Movement> movements, Instant occurredAt) {
         if (REVERSAL.equals(type)) {
             throw new IllegalArgumentException("Une extourne passe par reverse()");
         }
-        return create(type, referenceType, referenceId, description, null, movements);
+        Instant now = Instant.now();
+        if (occurredAt != null && occurredAt.isAfter(now)) {
+            throw new IllegalArgumentException("Une écriture ne peut pas être postdatée");
+        }
+        return create(type, referenceType, referenceId, description, null, movements,
+                occurredAt == null ? now : occurredAt);
     }
 
     /** Écriture inverse, liée à celle-ci. */
@@ -57,11 +71,11 @@ public class JournalEntry {
             throw LedgerException.notReversible();
         }
         return create(REVERSAL, referenceType, referenceId, description, id, movements().stream()
-                .map(movement -> new Movement(movement.ledgerAccountId(), movement.amount().negate())).toList());
+                .map(movement -> new Movement(movement.ledgerAccountId(), movement.amount().negate())).toList(), Instant.now());
     }
 
     private static JournalEntry create(String type, String referenceType, UUID referenceId, String description,
-            UUID reversalOf, Collection<Movement> movements) {
+            UUID reversalOf, Collection<Movement> movements, Instant occurredAt) {
         requireBalanced(movements);
         JournalEntry entry = new JournalEntry();
         entry.id = UUID.randomUUID();
@@ -70,7 +84,7 @@ public class JournalEntry {
         entry.referenceId = referenceId;
         entry.description = description;
         entry.reversalOf = reversalOf;
-        entry.occurredAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        entry.occurredAt = occurredAt.truncatedTo(ChronoUnit.MICROS);
         entry.postings = movements.stream().map(movement -> new Posting(entry, movement)).toList();
         return entry;
     }

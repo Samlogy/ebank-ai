@@ -48,7 +48,8 @@ public class LedgerService implements LedgerCommands, LedgerQueries {
     public UUID post(NewJournalEntry request) {
         JournalEntry entry = JournalEntry.of(request.type().name(), request.referenceType(), request.referenceId(),
                 request.description(), request.postings().stream()
-                        .map(line -> new Movement(line.ledgerAccountId(), line.amount())).toList());
+                        .map(line -> new Movement(line.ledgerAccountId(), line.amount())).toList(),
+                request.occurredAt());
         return write(entry, lockBalances(entry), request.metadata());
     }
 
