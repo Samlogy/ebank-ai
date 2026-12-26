@@ -1,5 +1,6 @@
 package com.novabank.accounts.domain;
 
+import java.security.SecureRandom;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -9,6 +10,7 @@ public record Iban(String value) {
     private static final Pattern FRENCH = Pattern.compile("FR\\d{2}\\d{10}[0-9A-Z]{11}\\d{2}");
     private static final long MAX_ACCOUNT_NUMBER = 99_999_999_999L;
     private static final int VISIBLE = 4;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     public Iban {
         Objects.requireNonNull(value, "value");
@@ -16,6 +18,15 @@ public record Iban(String value) {
             // Sans la valeur refusée : elle finirait dans les journaux.
             throw new IllegalArgumentException("IBAN invalide");
         }
+    }
+
+    /**
+     * Numéro de compte tiré au hasard. S'ils se suivaient, les 4 caractères laissés visibles par {@link #masked()}
+     * suffiraient à retrouver l'IBAN complet, et l'historique montre l'IBAN masqué à l'autre partie d'un virement.
+     * Un doublon, très improbable, est refusé par la contrainte d'unicité en base.
+     */
+    public static Iban random(String bankCode, String branchCode) {
+        return french(bankCode, branchCode, RANDOM.nextLong(1, MAX_ACCOUNT_NUMBER + 1));
     }
 
     /** Calcule la clé RIB puis la clé IBAN (ISO 7064 mod 97-10). */

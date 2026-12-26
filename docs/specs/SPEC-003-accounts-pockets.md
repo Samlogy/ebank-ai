@@ -100,7 +100,7 @@ Schéma `accounts` :
 | `RibViewed` | consultation RIB complet | `audit` |
 
 ## 7. Règles métier et cas limites
-- **IBAN** : format FR (`FR` + 2 chiffres de clé + code banque 5 + guichet 5 + compte 11 + clé RIB 2). Générer un numéro de compte séquentiel, calculer la clé RIB **et** la clé IBAN (ISO 7064 mod 97-10). Tests avec IBAN connus.
+- **IBAN** : format FR (`FR` + 2 chiffres de clé + code banque 5 + guichet 5 + compte 11 + clé RIB 2). Tirer un numéro de compte au hasard (jamais séquentiel, voir plus bas), calculer la clé RIB **et** la clé IBAN (ISO 7064 mod 97-10). Tests avec IBAN connus.
 - BIC fictif fixe : `NOVAFRPPXXX`.
 - **Interface temporaire avec le ledger** : définir `ledger.api.LedgerQueries` (`Money balanceOf(UUID ledgerAccountId)`, `Map<UUID, Money> balancesOf(Set<UUID>)`) et une implémentation **bouchon** qui renvoie 0 — elle sera remplacée par l'implémentation humaine en SPEC-004. Ajouter `ledger.api.LedgerCommands.openLedgerAccount(...)` de la même façon.
 - **Sens de dépendance** : `accounts` appelle `ledger.api`, jamais l'inverse (pas de cycle, CLAUDE.md §3). Le compte ledger est ouvert par `openLedgerAccount(ownerType, ownerId, currency)` dans la même transaction que le compte ou la pocket.
@@ -112,7 +112,7 @@ Schéma `accounts` :
 - `goalAmount` en entrée utilise le schéma `MoneyInput` : mêmes champs que `Money`, avec les règles de validation ci-dessus.
 - Codes d'erreur : `POCKET_NAME_TAKEN`, `POCKET_LIMIT_REACHED`, `POCKET_NOT_EMPTY`, `POCKET_CLOSED` (`409`), `ACCOUNT_NOT_ACTIVE` (`422`, comme SPEC-004), `ACCOUNT_NOT_FOUND`, `POCKET_NOT_FOUND` (`404`).
 - **À traiter en SPEC-004** : un crédit arrivant pendant la clôture d'une pocket. Le solde est lu puis la pocket clôturée, sans verrou du ledger.
-- **IBAN masqué et numéros séquentiels** : les 4 derniers caractères suffisent à retrouver l'IBAN complet. L'IBAN masqué n'est donc montré qu'au titulaire et n'apparaît pas dans les journaux. À régler avant de l'afficher à un autre client (SPEC-005, SPEC-006).
+- **IBAN masqué** : avec des numéros de compte qui se suivent, ses 4 derniers caractères suffisaient à retrouver l'IBAN complet. Les numéros sont tirés au hasard depuis SPEC-005, qui montre l'IBAN masqué à l'autre partie d'un virement. Un compte ouvert avant garde son numéro : recréer la base locale.
 - Le bouchon n'enregistre rien : les comptes ouverts avant SPEC-004 n'auront pas de compte dans le vrai ledger. Recréer la base locale à ce moment-là.
 - Le compte courant s'ouvre en asynchrone : le premier `GET /accounts` d'un nouveau client peut être vide.
 - `GET /accounts` : un seul appel groupé `balancesOf` (pas de N+1).

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.math.BigInteger;
+import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -51,6 +53,15 @@ class IbanTest {
     @ValueSource(longs = {0, -1, 100_000_000_000L})
     void shouldRefuseAccountNumberOutOfRange(long accountNumber) {
         assertThatIllegalArgumentException().isThrownBy(() -> Iban.french("99999", "00001", accountNumber));
+    }
+
+    /** Des numéros qui se suivent resteraient tous très petits : un IBAN masqué suffirait à les retrouver. */
+    @Test
+    void shouldDrawAccountNumbersFromTheWholeRange() {
+        List<Long> numbers = Stream.generate(() -> Iban.random("99999", "00001").value())
+                .limit(200).map(iban -> Long.valueOf(iban.substring(14, 25))).toList();
+        assertThat(numbers).doesNotHaveDuplicates()
+                .anyMatch(number -> number < 50_000_000_000L).anyMatch(number -> number > 50_000_000_000L);
     }
 
     @Test
