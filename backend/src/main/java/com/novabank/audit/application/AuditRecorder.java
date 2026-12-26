@@ -8,7 +8,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Enregistre un événement tel quel : les événements des modules ne contiennent pas de donnée personnelle. */
+/** Le contenu enregistré ne doit pas contenir de donnée personnelle. */
 @Component
 class AuditRecorder {
 
@@ -20,8 +20,14 @@ class AuditRecorder {
         this.json = json;
     }
 
+    /** Enregistre l'événement tel quel. */
     void byCustomer(UUID customerId, Object event, Instant occurredAt) {
         trail.append(new AuditEvent(UUID.randomUUID(), event.getClass().getSimpleName(), customerId,
                 ActorType.HUMAN, json.writeValueAsString(event), occurredAt));
+    }
+
+    void bySystem(String type, Object payload, Instant occurredAt) {
+        trail.append(new AuditEvent(UUID.randomUUID(), type, null, ActorType.SYSTEM,
+                json.writeValueAsString(payload), occurredAt));
     }
 }

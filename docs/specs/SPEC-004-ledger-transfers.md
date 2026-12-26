@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Statut | Ready |
+| Statut | In Progress |
 | Module(s) | `ledger`, `payments` |
 | Phase / semaine | Phase 1 / S2 |
 | Implémenté par | **🧠 Humain** (domaine + use cases). Claude : migrations, controllers, tests, UI, revue |
@@ -27,7 +27,7 @@ avec un cycle de vie, qui produit une écriture quand il est exécuté.
 ### Ledger
 - [ ] **AC-1** — Given une écriture dont la somme des postings ≠ 0, When on la passe, Then exception de domaine, rien n'est persisté.
 - [ ] **AC-2** — Given un compte, When on demande son solde, Then il est égal à la somme de ses postings (vérifié par un test qui compare la projection `ledger_balance` au recalcul complet).
-- [ ] **AC-3** — Given une écriture passée, Then aucune opération ne peut la modifier ni la supprimer (pas de méthode, et `REVOKE UPDATE, DELETE` sur la table en migration).
+- [ ] **AC-3** — Given une écriture passée, Then aucune opération ne peut la modifier ni la supprimer (pas de méthode, et un trigger qui refuse `UPDATE`, `DELETE` et `TRUNCATE` en base, comme pour `audit`).
 - [ ] **AC-4** — Given une écriture à annuler, When on l'extourne, Then une **nouvelle** écriture inverse liée (`reversal_of`) est créée.
 
 ### Virements
@@ -94,6 +94,11 @@ Schéma `payments` :
 - Contrôle de solde sur la projection verrouillée, pas sur un cache.
 - Statuts : `CREATED → PENDING_SCA → EXECUTED | REJECTED | EXPIRED` (un `PENDING_SCA` expire après 10 min).
 - Plafond journalier : somme des virements `EXECUTED` sortants des dernières 24 h glissantes (hors mouvements vers ses propres pockets).
+
+- **Trigger et non `REVOKE`** : un superutilisateur (cas du poste local) ignore le `REVOKE`. Pour un propriétaire ordinaire, il bloque aussi l'insertion des postings, car la clé étrangère verrouille `journal_entry`, ce qui demande le droit `UPDATE`.
+- Codes d'erreur du ledger : `ENTRY_NOT_BALANCED`, `LEDGER_ACCOUNT_NOT_FOUND`, `INSUFFICIENT_FUNDS`, `ENTRY_NOT_FOUND`, `ENTRY_ALREADY_REVERSED`. Une écriture ne s'extourne qu'une fois.
+- Seul un compte `BANK_INTERNAL` peut être négatif.
+- L'audit d'une écriture ne contient ni `description` ni `metadata`, qui peuvent porter des données personnelles.
 
 ## 8. Exigences non fonctionnelles
 - Test de concurrence AC-7 obligatoire dans la CI.

@@ -3,6 +3,7 @@ package com.novabank.ledger.infrastructure;
 import com.novabank.ledger.api.LedgerCommands;
 import com.novabank.ledger.api.LedgerOwnerType;
 import com.novabank.ledger.api.LedgerQueries;
+import com.novabank.ledger.api.NewJournalEntry;
 import com.novabank.shared.api.Money;
 import java.util.Currency;
 import java.util.Map;
@@ -31,5 +32,15 @@ class StubLedger implements LedgerQueries, LedgerCommands {
     @Override
     public UUID openLedgerAccount(LedgerOwnerType ownerType, UUID ownerId, Currency currency) {
         return UUID.randomUUID();
+    }
+
+    @Override
+    public UUID post(NewJournalEntry entry) {
+        throw new UnsupportedOperationException("SPEC-004 : ledger à implémenter");
+    }
+
+    @Override
+    public UUID reverse(UUID entryId) {
+        throw new UnsupportedOperationException("SPEC-004 : ledger à implémenter");
     }
 }

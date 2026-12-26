@@ -6,6 +6,10 @@ import static org.awaitility.Awaitility.await;
 
 import com.novabank.TestcontainersConfiguration;
 import com.novabank.customers.api.events.CustomerProfileUpdated;
+import com.novabank.ledger.api.JournalEntryType;
+import com.novabank.ledger.api.PostingLine;
+import com.novabank.ledger.api.events.LedgerEntryPosted;
+import com.novabank.shared.api.Money;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -44,6 +48,26 @@ class AuditTrailIntegrationTest {
 
         assertThat(row).containsEntry("type", "CustomerProfileUpdated").containsEntry("actor_type", "HUMAN");
         assertThat(row.get("payload").toString()).contains("changedFields", "phone");
+        awaitEmptyRegistry();
+    }
+
+    /** SPEC-004 §8 : le libellé et les métadonnées d'une écriture peuvent contenir des données personnelles. */
+    @Test
+    void shouldAuditLedgerEntryWithoutPersonalData() {
+        UUID entryId = UUID.randomUUID();
+        List<PostingLine> postings = List.of(new PostingLine(UUID.randomUUID(), Money.of("-30", "EUR")),
+                new PostingLine(UUID.randomUUID(), Money.of("30", "EUR")));
+        transactions.executeWithoutResult(status -> publisher.publishEvent(new LedgerEntryPosted(entryId,
+                JournalEntryType.TRANSFER, "TRANSFER", UUID.randomUUID(), "Loyer de Bob", postings,
+                Map.of("merchant", "Chez Bob"), Instant.now())));
+
+        Map<String, Object> row = await().atMost(Duration.ofSeconds(5)).until(
+                () -> jdbc.sql("select actor_type, payload::text as payload from audit.audit_event "
+                                + "where type = 'LedgerEntryPosted' and payload ->> 'entryId' = ?")
+                        .param(entryId.toString()).query().listOfRows(),
+                rows -> rows.size() == 1).getFirst();
+        assertThat(row).containsEntry("actor_type", "SYSTEM");
+        assertThat(row.get("payload").toString()).contains("-30.00").doesNotContain("Bob");
         awaitEmptyRegistry();
     }
 

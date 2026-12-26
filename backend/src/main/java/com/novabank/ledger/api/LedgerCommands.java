@@ -3,13 +3,40 @@ package com.novabank.ledger.api;
 import java.util.Currency;
 import java.util.UUID;
 
+/**
+ * Écritures du ledger, toutes dans la transaction de l'appelant.
+ * Un refus est une {@link com.novabank.shared.api.BusinessException}, avec le code indiqué.
+ */
 public interface LedgerCommands {
 
     /**
-     * Ouvre un compte à solde nul, dans la transaction de l'appelant.
+     * Ouvre un compte à solde nul.
      *
      * @param ownerId identifiant du compte client ou de la pocket
      * @return identifiant du compte ledger
      */
     UUID openLedgerAccount(LedgerOwnerType ownerType, UUID ownerId, Currency currency);
+
+    /**
+     * Passe une écriture, met les soldes à jour et publie {@code LedgerEntryPosted}.
+     * <ul>
+     * <li>{@code ENTRY_NOT_BALANCED} : moins de deux postings, ou somme non nulle dans une devise ;</li>
+     * <li>{@code LEDGER_ACCOUNT_NOT_FOUND} : compte inconnu ;</li>
+     * <li>{@code INSUFFICIENT_FUNDS} : un compte autre que {@code BANK_INTERNAL} deviendrait négatif.</li>
+     * </ul>
+     *
+     * @return identifiant de l'écriture
+     */
+    UUID post(NewJournalEntry entry);
+
+    /**
+     * Passe l'écriture inverse ; l'écriture d'origine ne change pas.
+     * <ul>
+     * <li>{@code ENTRY_NOT_FOUND} : écriture inconnue ;</li>
+     * <li>{@code ENTRY_ALREADY_REVERSED} : déjà extournée.</li>
+     * </ul>
+     *
+     * @return identifiant de la nouvelle écriture
+     */
+    UUID reverse(UUID entryId);
 }
