@@ -1,0 +1,141 @@
+<h1 #title tabindex="-1">{{ review() ? 'Vérifiez votre virement' : 'Faire un virement' }}</h1>
+
+@if (failure()) {
+  <p role="alert">{{ failure() }}</p>
+}
+
+@if (denied()) {
+  <p role="alert">{{ denied() }}</p>
+} @else if (accounts.error()) {
+  <p role="alert">Vos comptes n'ont pas pu être chargés.</p>
+  <button type="button" (click)="accounts.reload()">Réessayer</button>
+} @else if (!accounts.hasValue()) {
+  <p role="status">Chargement de vos comptes…</p>
+} @else if (review(); as request) {
+  <dl class="card">
+    <dt>De</dt>
+    <dd>{{ sourceName() }}</dd>
+    <dt>Vers</dt>
+    <dd>{{ targetName() }}</dd>
+    <dt>Montant</dt>
+    <dd>
+      <strong>{{ request.amount | money }}</strong>
+    </dd>
+    @if (request.label) {
+      <dt>Libellé</dt>
+      <dd>{{ request.label }}</dd>
+    }
+  </dl>
+  @if (keyReused()) {
+    <a routerLink="/accounts">Vérifier mes comptes</a>
+    <button type="button" (click)="startOver()">Nouveau virement</button>
+  } @else {
+    <button type="button" [disabled]="sending()" (click)="send(request)">
+      Confirmer le virement
+    </button>
+    <button type="button" [disabled]="sending()" (click)="edit()">Modifier</button>
+  }
+} @else if (endpoints().length === 0) {
+  <p>Aucun compte actif ne permet de faire un virement.</p>
+} @else {
+  <form [formRoot]="form">
+    @let source = form.source();
+    @let sourceInvalid = source.touched() && source.invalid();
+    <label for="transfer-source">Compte à débiter</label>
+    <select
+      id="transfer-source"
+      [formField]="form.source"
+      [attr.aria-invalid]="sourceInvalid"
+      [attr.aria-describedby]="sourceInvalid ? 'transfer-source-error' : null"
+    >
+      <option value="">Choisir…</option>
+      @for (endpoint of endpoints(); track endpoint.id) {
+        <option [value]="endpoint.id">{{ endpoint.name }} ({{ endpoint.balance | money }})</option>
+      }
+    </select>
+    @if (sourceInvalid) {
+      <p class="error" id="transfer-source-error">{{ source.errors()[0]?.message }}</p>
+    }
+
+    <fieldset>
+      <legend>Destinataire</legend>
+      <label>
+        <input type="radio" value="IBAN" [formField]="form.targetType" />
+        Un IBAN NovaBank
+      </label>
+      <label>
+        <input type="radio" value="OWN" [formField]="form.targetType" />
+        Un de mes comptes ou pockets
+      </label>
+    </fieldset>
+
+    @if (form.targetType().value() === 'IBAN') {
+      @let iban = form.iban();
+      @let ibanInvalid = iban.touched() && iban.invalid();
+      <label for="transfer-iban">IBAN du bénéficiaire</label>
+      <input
+        id="transfer-iban"
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        [formField]="form.iban"
+        [attr.aria-invalid]="ibanInvalid"
+        [attr.aria-describedby]="ibanInvalid ? 'transfer-iban-error' : null"
+      />
+      @if (ibanInvalid) {
+        <p class="error" id="transfer-iban-error">{{ iban.errors()[0]?.message }}</p>
+      }
+    } @else {
+      @let own = form.own();
+      @let ownInvalid = own.touched() && own.invalid();
+      <label for="transfer-own">Compte à créditer</label>
+      <select
+        id="transfer-own"
+        [formField]="form.own"
+        [attr.aria-invalid]="ownInvalid"
+        [attr.aria-describedby]="ownInvalid ? 'transfer-own-error' : null"
+      >
+        <option value="">Choisir…</option>
+        @for (endpoint of endpoints(); track endpoint.id) {
+          <option [value]="endpoint.id">{{ endpoint.name }}</option>
+        }
+      </select>
+      @if (ownInvalid) {
+        <p class="error" id="transfer-own-error">{{ own.errors()[0]?.message }}</p>
+      }
+    }
+
+    @let amount = form.amount();
+    @let amountInvalid = amount.touched() && amount.invalid();
+    <label for="transfer-amount">Montant en euros</label>
+    <input
+      id="transfer-amount"
+      type="text"
+      inputmode="decimal"
+      autocomplete="off"
+      [formField]="form.amount"
+      [attr.aria-invalid]="amountInvalid"
+      [attr.aria-describedby]="amountInvalid ? 'transfer-amount-error' : null"
+    />
+    @if (amountInvalid) {
+      <p class="error" id="transfer-amount-error">{{ amount.errors()[0]?.message }}</p>
+    }
+
+    @let label = form.label();
+    @let labelInvalid = label.touched() && label.invalid();
+    <label for="transfer-label">Libellé (facultatif)</label>
+    <input
+      id="transfer-label"
+      type="text"
+      autocomplete="off"
+      [formField]="form.label"
+      [attr.aria-invalid]="labelInvalid"
+      [attr.aria-describedby]="labelInvalid ? 'transfer-label-error' : null"
+    />
+    @if (labelInvalid) {
+      <p class="error" id="transfer-label-error">{{ label.errors()[0]?.message }}</p>
+    }
+
+    <button type="submit">Continuer</button>
+  </form>
+}

@@ -57,6 +57,15 @@ describe('appConfig', () => {
     expect(goTo).toHaveBeenCalledExactlyOnceWith(LOGIN_URL);
   });
 
+  it.each(['/transfers/new', '/transfers/t1'])('AC14 should protect %s', async (url) => {
+    const user = { id: '1', username: 'alice', email: 'a@example.test', roles: ['CUSTOMER'] };
+    expect(await start(200, user, url)).toContain('Chargement');
+    expect(TestBed.inject(Router).url).toBe(url);
+    TestBed.resetTestingModule();
+    expect(await start(401, null, url)).not.toContain('Chargement');
+    expect(goTo).toHaveBeenCalledExactlyOnceWith(LOGIN_URL);
+  });
+
   it('should show the home page without login during an outage', async () => {
     expect(await start(500, null)).toContain('Bienvenue');
     expect(TestBed.inject(Router).url).toBe('/');

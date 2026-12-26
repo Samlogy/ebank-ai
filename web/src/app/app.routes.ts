@@ -20,6 +20,17 @@ export const routes: Routes = [
     loadComponent: () => import('./features/accounts/account-detail').then((m) => m.AccountDetail),
   },
   {
+    path: 'transfers/new',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/transfers/transfer-new').then((m) => m.TransferNew),
+  },
+  {
+    path: 'transfers/:id',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/transfers/transfer-detail').then((m) => m.TransferDetail),
+  },
+  {
     path: 'profile',
     canActivate: [authGuard],
     loadComponent: () => import('./features/profile/profile').then((m) => m.Profile),

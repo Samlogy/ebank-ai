@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Statut | In Progress |
+| Statut | In Review |
 | Module(s) | `ledger`, `payments` |
 | Phase / semaine | Phase 1 / S2 |
 | Implémenté par | Claude, à la demande du développeur le 26/12/2026 (les zones 🧠 restent réservées pour les autres specs) |
@@ -37,7 +37,7 @@ avec un cycle de vie, qui produit une écriture quand il est exécuté.
 - [x] **AC-11** — Given un virement compte → pocket (ou inverse) du même client, Then il passe par le même mécanisme (écriture ledger), sans SCA ni plafond.
 - [x] **AC-12** — Given un compte source `FROZEN` ou `CLOSED`, Then `422 ACCOUNT_NOT_ACTIVE`.
 - [x] **AC-13** — Given un IBAN cible inexistant chez NovaBank, Then `422 BENEFICIARY_NOT_FOUND` (les virements externes viendront plus tard).
-- [ ] **AC-14** — Web : formulaire de virement (compte source, IBAN ou pocket cible, montant, libellé), écran de confirmation récapitulatif, gestion du step-up, génération de l'`Idempotency-Key` **une fois par formulaire** (pas par clic).
+- [x] **AC-14** — Web : formulaire de virement (compte source, IBAN ou pocket cible, montant, libellé), écran de confirmation récapitulatif, gestion du step-up, génération de l'`Idempotency-Key` **une fois par formulaire** (pas par clic).
 
 ## 4. Contrat API
 ```yaml
@@ -129,6 +129,9 @@ Schéma `payments` :
 
 ## 9. UI
 Parcours en 3 étapes : saisie → récapitulatif → résultat. Afficher clairement les erreurs métier.
+
+- `/transfers/new` : saisie et récapitulatif. `/transfers/:id` : résultat, et retour après l'OTP. Le client confirme lui-même, rien n'est exécuté au retour.
+- La clé d'idempotence vit avec la page `/transfers/new`. Si la réponse n'arrive pas, le client peut réessayer sur cette page. S'il la quitte, il doit vérifier ses comptes : la page le lui dit.
 
 ## 10. Hors périmètre
 Virements externes SEPA, virements programmés et récurrents, virement groupé (SPEC suivante), bénéficiaires enregistrés.

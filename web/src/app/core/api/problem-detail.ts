@@ -4,6 +4,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 export interface ProblemDetail {
   readonly detail?: string;
   readonly code?: string;
+  /** Virement en attente, avec `STEP_UP_REQUIRED`. */
+  readonly transferId?: string;
   readonly errors?: readonly { readonly field: string; readonly message: string }[];
 }
 
