@@ -99,7 +99,7 @@ Contraintes / index : `UNIQUE(ledger_entry_id, ledger_account_id)` (idempotence)
 - Le générateur de seed crée les comptes ledger internes `BANK_MERCHANT_SETTLEMENT` et `BANK_PAYROLL` (contreparties).
 - **Base vide** : aucun client. Sinon le générateur ne fait rien. Tout est créé dans une seule transaction.
 - **Identité** : `alice` et `bob` ont un identifiant fixe dans le realm Keycloak. Le générateur crée leur profil avant leur première connexion.
-- **Écriture antidatée** : `NewJournalEntry.occurredAt`, vide pour maintenant, jamais dans le futur. Réservée à la reprise d'un historique. Une annulation a toujours la date du jour.
+- **Écriture antidatée** : `NewJournalEntry.occurredAt`, vide pour maintenant, jamais dans le futur. Réservée à la reprise d'un historique. Une annulation a toujours la date du jour. L'audit garde aussi le moment réel de l'enregistrement (`recordedAt`).
 - La recherche `q` utilise `plainto_tsquery('french', q)` + `pg_trgm` pour les noms de commerçants. Elle trouve les mots accordés et les morceaux de mots, mais pas un mot tapé sans ses accents.
 - **Dates** : `from` et `to` sont des jours à Paris, `to` inclus. Sans `to`, la période de 24 mois se compte jusqu'à aujourd'hui.
 - **Contrepartie** : pour un autre client, prénom et nom du titulaire et IBAN masqué, jamais le libellé de son compte. Pour ses propres comptes, leur libellé. Sans nom connu : « Client NovaBank », jamais l'identifiant de connexion. Plusieurs clients en face : « Plusieurs comptes ». Pour un compte interne sans métadonnée : `NovaBank`. Les noms sont ceux du jour de l'opération.
@@ -127,4 +127,4 @@ Catégorisation (SPEC-015), relevés PDF (phase 3), recherche sémantique.
 
 ## 11. Notes pour l'implémentation
 - Ajouter `transactions` à la liste des modules de `CLAUDE.md` §3 (déjà fait dans le kit).
-- La seed doit être **déterministe** (graine `Random` fixe) pour que les evals soient reproductibles : un mois donné contient toujours les mêmes opérations. Fixer aussi `ebank.seed.until` (ex. `2026-12-20T12:00:00Z`) pour obtenir exactement la même période.
+- La seed doit être **déterministe** (graine `Random` fixe) pour que les evals soient reproductibles : un mois donné contient toujours les mêmes opérations. Fixer aussi `ebank.seed.until` (ex. `2026-12-20T12:00:00Z`) pour obtenir exactement la même période. Les identifiants (comptes, opérations) et les IBAN changent à chaque création : ne pas les citer dans les evals.
