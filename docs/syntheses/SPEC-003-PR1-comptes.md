@@ -62,7 +62,7 @@ sequenceDiagram
 
 ## 5. Problèmes trouvés en relecture
 
-**Un IBAN masqué suffisait à retrouver l'IBAN complet.** Les numéros de compte se suivent. Les 4 derniers caractères contiennent la fin du numéro et la clé RIB, et ne correspondent qu'à un seul compte parmi les 9 700 premiers.
+**Un IBAN masqué suffisait à retrouver l'IBAN complet.** Les numéros de compte se suivent. Les 4 derniers caractères contiennent la fin du numéro et la clé RIB, et ne correspondent qu'à un seul compte parmi les 9 700 premiers. (Corrigé en SPEC-005 : les numéros sont tirés au hasard.)
 
 - *Corrigé :* l'IBAN masqué n'est plus écrit dans les journaux, et seul le titulaire le voit.
 - *Reste à décider :* quoi afficher à un autre client, avant SPEC-005 et SPEC-006.

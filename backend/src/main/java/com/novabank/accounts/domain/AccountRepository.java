@@ -25,8 +25,6 @@ public interface AccountRepository {
 
     long countByCustomerIdAndTypeAndStatusNot(UUID customerId, AccountType type, AccountStatus excluded);
 
-    long nextAccountNumber();
-
     /**
      * Met en file les opérations d'un même client sur ses comptes et pockets, jusqu'à la fin de la transaction.
      * Sans ce verrou, deux demandes simultanées passeraient ensemble les contrôles de limite et de nom.

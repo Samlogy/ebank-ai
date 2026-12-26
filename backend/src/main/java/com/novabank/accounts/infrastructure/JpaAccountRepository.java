@@ -9,10 +9,6 @@ import org.springframework.data.repository.Repository;
 interface JpaAccountRepository extends AccountRepository, Repository<Account, UUID> {
 
     @Override
-    @Query(nativeQuery = true, value = "select nextval('accounts.account_number_seq')")
-    long nextAccountNumber();
-
-    @Override
     default void lockCustomerAccounts(UUID customerId) {
         advisoryLock("accounts.open:" + customerId);
     }

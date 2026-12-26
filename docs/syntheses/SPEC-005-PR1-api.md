@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| PR | SPEC-005 (1/3), vers `develop` |
+| PR | [#15](https://github.com/Samlogy/ebank-ai/pull/15), vers `develop` |
 | Spec | [SPEC-005](../specs/SPEC-005-transaction-history.md), il reste les pages web (PR 2) et les données de démo (PR 3) |
 
 ## 1. En bref
@@ -42,11 +42,12 @@ flowchart LR
 | Export | Lecture par pages de 1 000 lignes | Une seule longue requête | Un client lent ne bloque pas une connexion à la base |
 | Libellés dans le CSV | Formules neutralisées | Texte brut | Un autre client pourrait envoyer un libellé piégé |
 | Jours des filtres | Heure de Paris | UTC | Un achat à 0 h 30 doit apparaître le bon jour |
+| Numéros de compte | Tirés au hasard | À la suite | L'IBAN masqué est maintenant montré à l'autre partie d'un virement : avec des numéros qui se suivent, ses 4 derniers caractères suffisaient à retrouver l'IBAN complet |
 | Relecture du ledger | `ledger/infrastructure` | `ledger/application` | La seconde est une zone réservée au développeur |
 
 ## 5. Vérifications
 
-- **Tests :** 334 tests backend au vert.
+- **Tests :** 335 tests backend au vert.
 - **Relecture :** aucun point bloquant. Corrigé ensuite :
   - la reconstruction pouvait remplacer un nom d'origine par un nom plus récent ;
   - un nom de plus de 255 caractères bloquait l'historique des deux clients ;
@@ -62,6 +63,7 @@ flowchart LR
 | Un virement montre à chacun le nom complet de l'autre : payer 0,01 € suffit pour connaître le titulaire d'un IBAN | À décider |
 | Le ledger ne garde pas le commerçant : si la table est perdue, il l'est aussi | À décider (zone 🧠) |
 | Le remboursement d'un paiement par carte affiche « NovaBank », pas le commerçant | SPEC-007 |
+| Les comptes ouverts avant cette PR gardent leur ancien numéro, devinable | Recréer la base locale |
 | Un mot tapé sans ses accents n'est pas trouvé | À décider |
 | L'export coupé à 10 000 lignes ne le signale pas dans le fichier | PR 2, dans la page |
 
