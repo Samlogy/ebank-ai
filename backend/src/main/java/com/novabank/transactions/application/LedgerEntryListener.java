@@ -27,7 +27,7 @@ class LedgerEntryListener {
     @ApplicationModuleListener
     void on(LedgerEntryPosted entry) {
         for (Transaction transaction : projection.of(List.of(entry))) {
-            transactions.save(transaction);
+            transactions.record(transaction);
             events.publishEvent(new TransactionRecorded(transaction.id(), transaction.customerId(), transaction.label(),
                     transaction.counterpartyName(), transaction.type().name(), transaction.amount(),
                     transaction.direction().name()));

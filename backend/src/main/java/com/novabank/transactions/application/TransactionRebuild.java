@@ -49,7 +49,7 @@ public class TransactionRebuild {
             page = ledger.entriesAfter(after, PAGE);
             List<LedgerEntryPosted> entries = page;
             // Une transaction par page, pour ne pas garder des verrous sur toute la table.
-            transaction.executeWithoutResult(status -> projection.of(entries).forEach(transactions::save));
+            transaction.executeWithoutResult(status -> projection.of(entries).forEach(transactions::rebuild));
             read += page.size();
             after = page.isEmpty() ? after : page.getLast().entryId();
         } while (page.size() == PAGE);

@@ -14,9 +14,12 @@ import jakarta.validation.constraints.Min;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
+import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -31,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/transactions")
 class TransactionController {
 
+    private static final Logger log = LoggerFactory.getLogger(TransactionController.class);
     private static final String CSV = "text/csv";
     private static final String INVALID = "VALIDATION_ERROR, INVALID_PERIOD ou INVALID_AMOUNT_RANGE";
 
@@ -63,13 +67,19 @@ class TransactionController {
     @ApiResponse(responseCode = "200", content = @Content(mediaType = CSV, schema = @Schema(type = "string")))
     @ApiResponse(responseCode = "400", description = INVALID, content = @Content)
     void export(@CurrentCustomer UUID customerId, @Valid @ParameterObject TransactionQuery query,
-            HttpServletResponse response) throws IOException {
+            HttpServletResponse response) {
         TransactionFilter filter = query.toFilter();
         response.setContentType(CSV + ";charset=UTF-8");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
                 ContentDisposition.attachment().filename("transactions.csv").build().toString());
-        Writer writer = new BufferedWriter(new OutputStreamWriter(response.getOutputStream(), StandardCharsets.UTF_8));
-        transactions.export(customerId, filter, new TransactionCsv(writer)::write);
-        writer.flush();
+        try {
+            Writer writer = new BufferedWriter(
+                    new OutputStreamWriter(response.getOutputStream(), StandardCharsets.UTF_8));
+            transactions.export(customerId, filter, new TransactionCsv(writer)::write);
+            writer.flush();
+        } catch (IOException | UncheckedIOException disconnected) {
+            // Plus personne à qui répondre : ce n'est pas une erreur du serveur.
+            log.info("Export interrompu par le client");
+        }
     }
 }

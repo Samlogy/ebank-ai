@@ -13,7 +13,7 @@ import java.util.function.Consumer;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionOperations;
 
 @Service
 public class TransactionService {
@@ -23,10 +23,10 @@ public class TransactionService {
 
     private final TransactionRepository transactions;
     private final ApplicationEventPublisher events;
-    private final TransactionTemplate transaction;
+    private final TransactionOperations transaction;
 
     TransactionService(TransactionRepository transactions, ApplicationEventPublisher events,
-            TransactionTemplate transaction) {
+            TransactionOperations transaction) {
         this.transactions = transactions;
         this.events = events;
         this.transaction = transaction;

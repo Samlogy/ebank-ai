@@ -37,7 +37,20 @@ class JdbcTransactionRepository implements TransactionRepository {
     }
 
     @Override
-    public void save(Transaction transaction) {
+    public void record(Transaction transaction) {
+        upsert(transaction, """
+                counterparty_name = coalesce(excluded.counterparty_name, t.counterparty_name),
+                counterparty_iban_masked = excluded.counterparty_iban_masked,
+                merchant = coalesce(excluded.merchant, t.merchant)""");
+    }
+
+    @Override
+    public void rebuild(Transaction transaction) {
+        upsert(transaction, """
+                counterparty_name = coalesce(t.counterparty_name, excluded.counterparty_name)""");
+    }
+
+    private void upsert(Transaction transaction, String counterparty) {
         jdbc.sql("""
                         insert into transactions.transaction_view as t
                         (id, customer_id, account_id, pocket_id, ledger_entry_id, ledger_account_id, direction, amount,
@@ -49,9 +62,7 @@ class JdbcTransactionRepository implements TransactionRepository {
                         on conflict (ledger_entry_id, ledger_account_id) do update set
                             label = excluded.label,
                             type = excluded.type,
-                            counterparty_name = coalesce(excluded.counterparty_name, t.counterparty_name),
-                            counterparty_iban_masked = excluded.counterparty_iban_masked,
-                            merchant = coalesce(excluded.merchant, t.merchant)""")
+                            """ + counterparty)
                 .param("id", transaction.id())
                 .param("customerId", transaction.customerId())
                 .param("accountId", transaction.accountId())

@@ -130,7 +130,7 @@ class TransactionsIntegrationTest {
                 .andExpect(jsonPath("$.items[0].label").value("Loyer mars"))
                 .andExpect(jsonPath("$.items[0].type").value("TRANSFER"))
                 .andExpect(jsonPath("$.items[0].accountId").value(account))
-                .andExpect(jsonPath("$.items[0].counterpartyName").value("Alice Martin"))
+                .andExpect(jsonPath("$.items[0].counterpartyName").value("Bob Durand"))
                 .andExpect(jsonPath("$.items[0].counterpartyIbanMasked").value(masked(other)))
                 .andExpect(jsonPath("$.items[0].reference.type").value("TEST"))
                 .andExpect(jsonPath("$.items[0].reference.id").value(reference.toString()))
@@ -138,6 +138,7 @@ class TransactionsIntegrationTest {
         list(bob, "").andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.items[0].direction").value("IN"))
                 .andExpect(jsonPath("$.items[0].accountId").value(other))
+                .andExpect(jsonPath("$.items[0].counterpartyName").value("Alice Martin"))
                 .andExpect(jsonPath("$.items[0].counterpartyIbanMasked").value(masked(account)));
     }
 
@@ -176,6 +177,36 @@ class TransactionsIntegrationTest {
                 .andExpect(jsonPath("$.items[0].pocketId").value(pocket))
                 .andExpect(jsonPath("$.items[0].accountId").value(account))
                 .andExpect(jsonPath("$.items[0].counterpartyName").value("Compte courant"));
+    }
+
+    @Test
+    void AC1_shouldNameTheCounterpartyWithMoreThanTwoPostings() {
+        fund("1000");
+        UUID mine = ledgerAccount(account);
+        UUID theirs = ledgerAccount(other);
+        UUID fee = ledger.post(entry(JournalEntryType.TRANSFER, Map.of(), line(mine, "-31"), line(theirs, "30"),
+                line(bank, "1")));
+        UUID third = pocketOf(alice, account);
+        UUID split = ledger.post(entry(JournalEntryType.TRANSFER, Map.of(), line(mine, "-30"), line(theirs, "20"),
+                line(third, "10")));
+        awaitLines(fee, 2);
+        awaitLines(split, 3);
+        assertThat(counterparties(fee)).containsExactlyInAnyOrder("OUT:Bob Durand", "IN:Alice Martin");
+        assertThat(counterparties(split)).containsExactlyInAnyOrder("OUT:Plusieurs comptes", "IN:Alice Martin",
+                "IN:Compte courant");
+    }
+
+    @Test
+    void AC1_shouldNotBlockTheHistoryOnALongOrMissingName() {
+        fund("100");
+        jdbc.sql("update customers.customer set first_name = repeat('é', 255), last_name = repeat('n', 255) where id = ?")
+                .param(customerId(account)).update();
+        jdbc.sql("update customers.customer set first_name = null, last_name = null where id = ?")
+                .param(customerId(other)).update();
+        UUID entry = post(JournalEntryType.TRANSFER, null, ledgerAccount(account), ledgerAccount(other), "1", Map.of());
+        awaitLines(entry, 2);
+        // Jamais l'identifiant de connexion.
+        assertThat(counterparties(entry)).containsExactlyInAnyOrder("OUT:Client NovaBank", "IN:" + "é".repeat(255));
     }
 
     @Test
@@ -286,7 +317,7 @@ class TransactionsIntegrationTest {
         line(account, "IN", "10", "Hors période", "Bob", null, "2026-01-09T12:00:00Z");
         line(other, "IN", "10", "Secret", "Bob", null, "2026-03-09T12:00:00Z");
 
-        byte[] csv = mvc.perform(get(TRANSACTIONS + "/export.csv?from=2026-03-01").with(TestUsers.customer(alice)))
+        byte[] csv = mvc.perform(get(TRANSACTIONS + "/export.csv?from=2026-03-01&to=2026-03-31").with(TestUsers.customer(alice)))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "text/csv;charset=UTF-8"))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
@@ -329,7 +360,18 @@ class TransactionsIntegrationTest {
         awaitLines(lost, 2);
         jdbc.sql("update transactions.transaction_view set category = 'FOOD', label = 'Faux' where ledger_entry_id = ?")
                 .param(paid).update();
+        // Salaire réparti sur deux comptes de la banque, et pocket renommée depuis : les noms d'origine restent.
+        UUID salary = ledger.post(entry(JournalEntryType.SALARY, Map.of(NewJournalEntry.COUNTERPARTY, "Ateliers Durand"),
+                line(bank, "-900"), line(ledger.openLedgerAccount(LedgerOwnerType.BANK_INTERNAL, UUID.randomUUID(), EUR),
+                        "-100"), line(ledgerAccount(account), "1000")));
+        UUID moved = post(JournalEntryType.POCKET_MOVE, null, ledgerAccount(account), pocketOf(alice, account), "5",
+                Map.of());
+        awaitLines(salary, 1);
+        awaitLines(moved, 2);
+        jdbc.sql("update accounts.pocket set name = 'Voiture' where account_id = ?").param(UUID.fromString(account))
+                .update();
         String expected = content(list(alice, "")).replace("Faux", "Paiement par carte");
+        assertThat(expected).contains("Ateliers Durand", "Vacances");
         int publishedBefore = countEvents(lost);
         jdbc.sql("delete from transactions.transaction_view where ledger_entry_id = ?").param(lost).update();
 
@@ -453,6 +495,27 @@ class TransactionsIntegrationTest {
         return ledger.post(new NewJournalEntry(type, "TEST", reference, label, List.of(
                 new PostingLine(from, Money.of("-" + amount, "EUR")), new PostingLine(to, Money.of(amount, "EUR"))),
                 metadata));
+    }
+
+    private static NewJournalEntry entry(JournalEntryType type, Map<String, String> metadata, PostingLine... lines) {
+        return new NewJournalEntry(type, "TEST", UUID.randomUUID(), null, List.of(lines), metadata);
+    }
+
+    private static PostingLine line(UUID ledgerAccount, String amount) {
+        return new PostingLine(ledgerAccount, Money.of(amount, "EUR"));
+    }
+
+    private List<String> counterparties(UUID entry) {
+        return jdbc.sql("select direction || ':' || counterparty_name from transactions.transaction_view "
+                + "where ledger_entry_id = ?").param(entry).query(String.class).list();
+    }
+
+    private UUID pocketOf(String subject, String account) {
+        try {
+            return pocketLedgerAccount(pocket(subject, account));
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
     }
 
     private void fund(String amount) {

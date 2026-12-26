@@ -13,10 +13,12 @@ import com.novabank.transactions.domain.Transaction;
 import com.novabank.transactions.domain.TransactionType;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
@@ -24,6 +26,9 @@ import org.springframework.stereotype.Component;
 /** Traduit les écritures du ledger en mouvements lisibles par chaque client concerné. */
 @Component
 class TransactionProjection {
+
+    /** Taille de la colonne : un nom plus long bloquerait l'historique des deux clients. */
+    private static final int MAX_NAME = 255;
 
     private final AccountDirectory accounts;
     private final CustomerDirectory customers;
@@ -33,7 +38,10 @@ class TransactionProjection {
         this.customers = customers;
     }
 
-    /** Un mouvement par compte ou pocket de client. Les comptes internes de la banque n'en ont pas. */
+    /**
+     * Un mouvement par compte ou pocket de client. Les comptes internes de la banque n'en ont pas.
+     * Triés par identifiant : l'événement et la reconstruction verrouillent ainsi les lignes dans le même ordre.
+     */
     List<Transaction> of(Collection<LedgerEntryPosted> entries) {
         Map<UUID, LedgerAccountOwner> owners = accounts.ownersOf(entries.stream()
                 .flatMap(entry -> entry.postings().stream()).map(PostingLine::ledgerAccountId)
@@ -51,6 +59,7 @@ class TransactionProjection {
                 }
             });
         }
+        transactions.sort(Comparator.comparing(Transaction::id));
         return transactions;
     }
 
@@ -61,20 +70,23 @@ class TransactionProjection {
         if (external != null) {
             return new Counterparty(external, null);
         }
-        List<UUID> opposite = movements.entrySet().stream()
-                .filter(movement -> sign(movement.getValue()) == -sign(amount)).map(Map.Entry::getKey).toList();
+        // Sans les comptes de la banque : un virement avec frais reste un virement vers son bénéficiaire.
+        List<LedgerAccountOwner> opposite = movements.entrySet().stream()
+                .filter(movement -> sign(movement.getValue()) == -sign(amount))
+                .map(movement -> owners.get(movement.getKey())).filter(Objects::nonNull).toList();
+        if (opposite.isEmpty()) {
+            return new Counterparty(null, null);
+        }
         if (opposite.size() > 1) {
             return new Counterparty("Plusieurs comptes", null);
         }
-        LedgerAccountOwner other = owners.get(opposite.getFirst());
-        if (other == null) {
-            return new Counterparty(null, null);
-        }
+        LedgerAccountOwner other = opposite.getFirst();
         if (other.customerId().equals(owner.customerId())) {
             return new Counterparty(other.name(), other.pocketId() == null ? other.ibanMasked() : null);
         }
         // Le titulaire, pas le libellé du compte ni de la pocket : ceux-là sont privés.
-        return new Counterparty(names.computeIfAbsent(other.customerId(), customers::displayNameOf), other.ibanMasked());
+        return new Counterparty(names.computeIfAbsent(other.customerId(),
+                id -> customers.fullNameOf(id).orElse("Client NovaBank")), other.ibanMasked());
     }
 
     private static Transaction transaction(LedgerEntryPosted entry, UUID ledgerAccountId, LedgerAccountOwner owner,
@@ -84,7 +96,7 @@ class TransactionProjection {
                 owner.accountId(), owner.pocketId(), entry.entryId(), ledgerAccountId,
                 credit ? Direction.IN : Direction.OUT, credit ? amount : amount.negate(), label(entry),
                 counterparty.name(), counterparty.ibanMasked(), type(entry.type()), null,
-                entry.metadata().get(NewJournalEntry.MERCHANT), entry.occurredAt(), entry.referenceType(),
+                truncate(entry.metadata().get(NewJournalEntry.MERCHANT)), entry.occurredAt(), entry.referenceType(),
                 entry.referenceId());
     }
 
@@ -116,11 +128,19 @@ class TransactionProjection {
         };
     }
 
+    private static String truncate(String name) {
+        return name == null || name.length() <= MAX_NAME ? name : name.substring(0, MAX_NAME);
+    }
+
     private static int sign(Money amount) {
         return amount.amount().signum();
     }
 
     /** @param name {@code null} pour la banque */
     private record Counterparty(String name, String ibanMasked) {
+
+        Counterparty {
+            name = truncate(name);
+        }
     }
 }

@@ -7,11 +7,14 @@ import java.util.UUID;
 /** Toujours lu par {@code customerId} : la transaction d'un autre client est introuvable. */
 public interface TransactionRepository {
 
+    /** D'après l'événement d'origine. Reprend la ligne si le mouvement est déjà connu. */
+    void record(Transaction transaction);
+
     /**
-     * Crée la ligne, ou la remet à jour si le mouvement est déjà connu. Un commerçant ou une catégorie déjà
-     * enregistrés sont gardés : le ledger, relu lors d'une reconstruction, ne les connaît pas.
+     * D'après le ledger, relu plus tard. Ne touche ni à la contrepartie ni au commerçant déjà enregistrés : le
+     * ledger ne connaît pas le second, et les noms ont pu changer depuis l'opération.
      */
-    void save(Transaction transaction);
+    void rebuild(Transaction transaction);
 
     Optional<Transaction> find(UUID customerId, UUID id);
 
