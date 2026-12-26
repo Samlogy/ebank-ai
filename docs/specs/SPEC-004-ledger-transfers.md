@@ -28,15 +28,15 @@ avec un cycle de vie, qui produit une écriture quand il est exécuté.
 - [x] **AC-4** — Given une écriture à annuler, When on l'extourne, Then une **nouvelle** écriture inverse liée (`reversal_of`) est créée.
 
 ### Virements
-- [ ] **AC-5** — Given un solde de 100 €, When `POST /api/v1/transfers` de 30 € vers un compte NovaBank valide, Then statut `EXECUTED`, solde source 70 €, solde cible +30 €, une seule écriture à 2 postings, événement `TransferExecuted`.
-- [ ] **AC-6** — Given la même `Idempotency-Key` et le même corps, When la requête est rejouée, Then la **même réponse** est renvoyée, sans nouveau débit. Même clé avec un corps différent → `422 IDEMPOTENCY_KEY_REUSED`.
-- [ ] **AC-7** — Given un solde de 100 €, When **50 virements concurrents de 10 €** sont envoyés, Then exactement 10 sont `EXECUTED`, 40 `REJECTED (INSUFFICIENT_FUNDS)`, et le solde final est 0 € — jamais négatif.
-- [ ] **AC-8** — Given un montant ≤ 0, plus de 2 décimales, ou une devise ≠ EUR, Then `400`.
-- [ ] **AC-9** — Given un virement qui dépasse le plafond journalier (2 000 € par défaut), Then `422 DAILY_LIMIT_EXCEEDED`.
-- [ ] **AC-10** — Given un virement **> 500 €**, When la session n'a pas été authentifiée avec OTP (`acr` insuffisant), Then statut `PENDING_SCA` et réponse `401` avec `WWW-Authenticate` indiquant le step-up ; après ré-authentification OTP, `POST /api/v1/transfers/{id}/confirm` l'exécute.
-- [ ] **AC-11** — Given un virement compte → pocket (ou inverse) du même client, Then il passe par le même mécanisme (écriture ledger), sans SCA ni plafond.
-- [ ] **AC-12** — Given un compte source `FROZEN` ou `CLOSED`, Then `422 ACCOUNT_NOT_ACTIVE`.
-- [ ] **AC-13** — Given un IBAN cible inexistant chez NovaBank, Then `422 BENEFICIARY_NOT_FOUND` (les virements externes viendront plus tard).
+- [x] **AC-5** — Given un solde de 100 €, When `POST /api/v1/transfers` de 30 € vers un compte NovaBank valide, Then statut `EXECUTED`, solde source 70 €, solde cible +30 €, une seule écriture à 2 postings, événement `TransferExecuted`.
+- [x] **AC-6** — Given la même `Idempotency-Key` et le même corps, When la requête est rejouée, Then la **même réponse** est renvoyée, sans nouveau débit. Même clé avec un corps différent → `422 IDEMPOTENCY_KEY_REUSED`.
+- [x] **AC-7** — Given un solde de 100 €, When **50 virements concurrents de 10 €** sont envoyés, Then exactement 10 sont `EXECUTED`, 40 `REJECTED (INSUFFICIENT_FUNDS)`, et le solde final est 0 € — jamais négatif.
+- [x] **AC-8** — Given un montant ≤ 0, plus de 2 décimales, ou une devise ≠ EUR, Then `400`.
+- [x] **AC-9** — Given un virement qui dépasse le plafond journalier (2 000 € par défaut), Then `422 DAILY_LIMIT_EXCEEDED`.
+- [x] **AC-10** — Given un virement **> 500 €**, When la session n'a pas été authentifiée avec OTP (`acr` insuffisant), Then statut `PENDING_SCA` et réponse `401` avec `WWW-Authenticate` indiquant le step-up ; après ré-authentification OTP, `POST /api/v1/transfers/{id}/confirm` l'exécute.
+- [x] **AC-11** — Given un virement compte → pocket (ou inverse) du même client, Then il passe par le même mécanisme (écriture ledger), sans SCA ni plafond.
+- [x] **AC-12** — Given un compte source `FROZEN` ou `CLOSED`, Then `422 ACCOUNT_NOT_ACTIVE`.
+- [x] **AC-13** — Given un IBAN cible inexistant chez NovaBank, Then `422 BENEFICIARY_NOT_FOUND` (les virements externes viendront plus tard).
 - [ ] **AC-14** — Web : formulaire de virement (compte source, IBAN ou pocket cible, montant, libellé), écran de confirmation récapitulatif, gestion du step-up, génération de l'`Idempotency-Key` **une fois par formulaire** (pas par clic).
 
 ## 4. Contrat API
@@ -65,11 +65,21 @@ paths:
         "201": { description: "Virement EXECUTED, ou REJECTED faute de solde" }
         "400": { description: "Corps ou montant invalide, Idempotency-Key absente" }
         "401": { description: "Step-up requis : virement PENDING_SCA, son identifiant dans transferId, en-tête WWW-Authenticate" }
-        "422": { description: "DAILY_LIMIT_EXCEEDED, ACCOUNT_NOT_ACTIVE, BENEFICIARY_NOT_FOUND ou IDEMPOTENCY_KEY_REUSED" }
+        "404": { description: "ACCOUNT_NOT_FOUND ou POCKET_NOT_FOUND" }
+        "422": { description: "DAILY_LIMIT_EXCEEDED, ACCOUNT_NOT_ACTIVE, BENEFICIARY_NOT_FOUND, SAME_ACCOUNT ou IDEMPOTENCY_KEY_REUSED" }
   /api/v1/transfers/{transferId}:
     get: { summary: Statut d'un virement }
   /api/v1/transfers/{transferId}/confirm:
-    post: { summary: Confirmer après SCA }
+    post:
+      summary: Confirmer après SCA
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "EXECUTED, REJECTED ou EXPIRED ; un virement déjà terminé est renvoyé tel quel" }
+        "401": { description: "Step-up toujours requis" }
+        "404": { description: "TRANSFER_NOT_FOUND" }
+        "409": { description: "CONCURRENT_UPDATE : le virement vient d'expirer, relire son statut" }
+        "422": { description: "IDEMPOTENCY_KEY_REUSED" }
 ```
 
 ## 5. Modèle de données
@@ -80,12 +90,13 @@ Schéma `ledger` :
 - `ledger_balance(ledger_account_id PK, balance NUMERIC(19,4), version)` — projection mise à jour **dans la même transaction**
 
 Schéma `payments` :
-- `transfer(id, customer_id, source_ledger_account_id, target_ledger_account_id, amount, currency, label, status, rejection_code, journal_entry_id, created_at, executed_at, version)`
+- `transfer(id, customer_id, kind[TRANSFER|POCKET_MOVE], source_ledger_account_id, target_ledger_account_id, target_name, amount, currency, label, status, rejection_code, journal_entry_id, created_at, executed_at, version)`
 - `idempotency_key(key, customer_id, request_hash, response_status, response_body JSONB, created_at)` — PK (`customer_id`, `key`), purge après 24 h
 
 ## 6. Événements
 - `ledger` publie **`LedgerEntryPosted`** (`entryId`, `type`, `reversalOf`, `referenceType/Id`, `description`, `postings[]`, `metadata` ex. commerçant, `occurredAt`) pour **chaque** écriture → consommé par `transactions` (SPEC-005) et `audit`.
-- `payments` publie `TransferExecuted`, `TransferRejected`, `TransferPendingSca` → `notifications`, `audit`.
+- `payments` publie `TransferExecuted`, `TransferRejected`, `TransferPendingSca`, `TransferExpired` → `notifications`, `audit`.
+- `payments` publie aussi `TransferRefused` (client et code, sans IBAN) quand une demande est refusée sans virement enregistré → `audit`.
 - SPEC-010 ajoutera le statut `PENDING_CONFIRMATION` (virement préparé par l'IA) : garder la machine d'états extensible.
 
 ## 7. Règles métier et cas limites
@@ -99,7 +110,16 @@ Schéma `payments` :
 - **Step-up (AC-10)** : la réponse est un `401`, dont le corps contient l'identifiant du virement `PENDING_SCA`, nécessaire pour le confirmer.
 - **Virements refusés** : un solde insuffisant donne `201` avec un virement `REJECTED` enregistré. Un plafond dépassé, un compte inactif ou un IBAN inconnu donnent `422`, sans virement enregistré.
 - **Refus du ledger** : il annule toute la transaction de l'appelant. `payments` enregistre donc le virement `REJECTED` dans une autre transaction.
-- **Pocket clôturée** : `PocketService.close` lit le solde sans verrou. À corriger avec les virements, avant qu'un crédit puisse arriver pendant la clôture.
+- **File d'attente par client** : un virement prend le même verrou que l'ouverture et la clôture des comptes et pockets (`AccountDirectory.lock`). L'idempotence, le plafond et la clôture d'une pocket se contrôlent ainsi sans course.
+- **Mouvement de pocket** (`POCKET_MOVE`, AC-11) : les deux côtés appartiennent au client, et l'un est une pocket. Une pocket qui paie un tiers suit les règles normales.
+- **Idempotence** : les réponses `201` et `401` sont rejouées à l'identique pendant 24 h. Les refus `4xx` sans virement sont réévalués. La confirmation suit la même règle, sauf son `401`, qui n'est pas mémorisé : la même clé ressert après la saisie du code.
+- **Virement expiré** : pour recommencer, il faut une nouvelle clé. L'ancienne redonne l'identifiant du virement expiré.
+- **Confirmation** : le compte source, le bénéficiaire, le plafond et le solde sont contrôlés à nouveau. Un refus donne un virement `REJECTED`.
+- **Authentification forte** : `acr = otp`, valable pour toute la session web. Keycloak redemande un code à chaque step-up ; le premier fait enrôler l'application OTP.
+- **Seuil OTP non cumulatif** : il porte sur chaque virement (AC-10). Quatre virements de 500 € passent donc sans code, dans la limite du plafond journalier.
+- **`targetName`** : ce que le client voit avant de confirmer. C'est le libellé de son propre compte ou de sa pocket, ou l'IBAN masqué quand la cible est donnée par IBAN.
+- **Mot de passe oublié** : le flux Keycloak ne propose pas de remplacer l'OTP. L'accès à la boîte mail suffirait sinon à contourner le step-up.
+- **Bénéficiaire** : un compte clôturé donne `BENEFICIARY_NOT_FOUND`. Un compte bloqué est crédité normalement, pour ne pas révéler le blocage. Un compte du client lui-même doit être actif, même désigné par son IBAN.
 - **Bases locales existantes** : les comptes ouverts avec l'ancien bouchon sont absents du ledger, et `GET /accounts` répond 500. Recréer la base.
 - L'audit d'une écriture ne contient ni `description` ni `metadata`, qui peuvent porter des données personnelles.
 
