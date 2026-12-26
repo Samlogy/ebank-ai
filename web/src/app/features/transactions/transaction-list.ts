@@ -1,7 +1,11 @@
+import { DOCUMENT } from '@angular/common';
 import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
+  afterNextRender,
+  afterRenderEffect,
   computed,
   effect,
   inject,
@@ -30,6 +34,8 @@ import {
 } from './transaction-filters';
 import { TransactionsService } from './transactions.service';
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 /** Les filtres et la transaction ouverte sont dans l'adresse : « Précédent », le rechargement et un lien fonctionnent. */
 @Component({
   selector: 'app-transaction-list',
@@ -40,7 +46,11 @@ import { TransactionsService } from './transactions.service';
 export class TransactionList {
   private readonly transactions = inject(TransactionsService);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
   private readonly page = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly title = viewChild.required<ElementRef<HTMLElement>>('title');
+  private readonly state = viewChild.required<ElementRef<HTMLElement>>('state');
   private readonly more = viewChild<ElementRef<HTMLElement>>('more');
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
 
@@ -51,7 +61,11 @@ export class TransactionList {
   protected readonly filters = computed(() => filtersFrom(this.params()), {
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
-  protected readonly selected = computed(() => this.params().get('transaction'));
+  /** Un identifiant et rien d'autre : `?transaction=export.csv` lancerait un export depuis un lien piégé. */
+  protected readonly selected = computed(() => {
+    const id = this.params().get('transaction');
+    return id && UUID.test(id) ? id : null;
+  });
 
   private readonly accountsResource = inject(AccountsService).list();
   /** Vide si les comptes n'ont pas pu être chargés : la liste reste utilisable sans leurs noms. */
@@ -68,7 +82,7 @@ export class TransactionList {
   protected readonly days = computed(() => byDay(this.items()));
   protected readonly count = computed(() => this.items().length);
   protected readonly chips = computed(() => chipsOf(this.filters(), this.accounts()));
-  protected readonly exportUrl = computed(() => this.transactions.exportUrl(this.filters()));
+  protected readonly exportFailed = signal(false);
   protected readonly failed = computed(() => this.error() !== null);
   /** Refus que réessayer ne changerait pas. */
   protected readonly refusal = computed(
@@ -112,6 +126,16 @@ export class TransactionList {
       observer.observe(more);
       onCleanup(() => observer.disconnect());
     });
+    let opened: string | null = null;
+    afterRenderEffect(() => {
+      const id = this.selected();
+      // Panneau fermé, par n'importe quel moyen : le focus revient sur la ligne qui l'avait ouvert.
+      if (opened && !id && this.focusLost()) {
+        const row = this.page.nativeElement.querySelector<HTMLElement>(`#transaction-${opened}`);
+        (row ?? this.title().nativeElement).focus();
+      }
+      opened = id;
+    });
     inject(DestroyRef).onDestroy(() => this.request?.unsubscribe());
   }
 
@@ -125,21 +149,50 @@ export class TransactionList {
     }
   }
 
-  protected remove(key: FilterKey): void {
-    void this.show({ ...toModel(this.filters()), [key]: '' });
+  protected remove(key: FilterKey): Promise<void> {
+    return this.removeChips({ ...toModel(this.filters()), [key]: '' });
   }
 
-  protected clear(): void {
-    void this.show(toModel({}));
+  protected clear(): Promise<void> {
+    return this.removeChips(toModel({}));
   }
 
-  protected async close(id: string): Promise<void> {
-    await this.router.navigate([], {
+  protected close(): void {
+    void this.router.navigate([], {
       queryParams: { transaction: null },
       queryParamsHandling: 'merge',
     });
-    // Le panneau disparaît avec le focus : on le rend à la ligne ouverte.
-    this.page.nativeElement.querySelector<HTMLElement>(`#transaction-${CSS.escape(id)}`)?.focus();
+  }
+
+  protected export(): void {
+    this.exportFailed.set(false);
+    this.transactions.export(this.filters()).subscribe({
+      error: () => this.exportFailed.set(true),
+    });
+  }
+
+  private async removeChips(model: ReturnType<typeof toModel>): Promise<void> {
+    await this.show(model);
+    // L'étiquette cliquée disparaît : le focus clavier serait perdu.
+    this.title().nativeElement.focus();
+  }
+
+  private focusLost(): boolean {
+    return this.document.activeElement === this.document.body;
+  }
+
+  /** « Afficher la suite » et « Réessayer » disparaissent selon la réponse : leur focus passe à l'état de la liste. */
+  private keepFocus(): void {
+    if (!this.focusLost()) {
+      afterNextRender(
+        () => {
+          if (this.focusLost()) {
+            this.state().nativeElement.focus();
+          }
+        },
+        { injector: this.injector },
+      );
+    }
   }
 
   private async show(model: ReturnType<typeof toModel>): Promise<undefined> {
@@ -156,15 +209,18 @@ export class TransactionList {
   }
 
   private load(filters: TransactionFilters): void {
+    this.keepFocus();
     this.loading.set(true);
     this.error.set(null);
     this.request = this.transactions.search(filters, this.nextCursor()).subscribe({
       next: ({ items, nextCursor }) => {
+        this.keepFocus();
         this.items.update((shown) => [...shown, ...items]);
         this.nextCursor.set(nextCursor);
         this.loading.set(false);
       },
       error: (error: unknown) => {
+        this.keepFocus();
         this.error.set(error);
         this.loading.set(false);
       },

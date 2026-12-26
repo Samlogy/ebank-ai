@@ -1,7 +1,9 @@
-<aside class="card" aria-labelledby="transaction-title">
+<aside aria-labelledby="transaction-title">
   <h2 #title id="transaction-title" tabindex="-1">Détail de l'opération</h2>
   @if (notFound()) {
     <p role="alert">Cette opération est introuvable.</p>
+  } @else if (refusal()) {
+    <p role="alert">{{ refusal() }}</p>
   } @else if (transaction.error()) {
     <p role="alert">Le détail n'a pas pu être chargé.</p>
     <button type="button" (click)="transaction.reload()">Réessayer</button>

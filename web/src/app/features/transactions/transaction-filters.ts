@@ -56,6 +56,8 @@ export interface Chip {
   readonly label: string;
 }
 
+const DIRECTIONS: Partial<Record<string, string>> = { IN: 'Entrées', OUT: 'Sorties' };
+
 /** Un filtre actif par étiquette. */
 export function chipsOf(filters: TransactionFilters, accounts: readonly Account[]): Chip[] {
   const labels: Record<FilterKey, (value: string) => string> = {
@@ -65,7 +67,7 @@ export function chipsOf(filters: TransactionFilters, accounts: readonly Account[
     },
     from: (day) => `Depuis le ${french(day)}`,
     to: (day) => `Jusqu’au ${french(day)}`,
-    direction: (direction) => (direction === 'IN' ? 'Entrées' : 'Sorties'),
+    direction: (direction) => DIRECTIONS[direction] ?? direction,
     minAmount: (amount) => `Au moins ${euros(amount)}`,
     maxAmount: (amount) => `Au plus ${euros(amount)}`,
     category: (category) => `Catégorie ${category}`,

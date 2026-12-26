@@ -12,6 +12,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { MoneyPipe } from '../../shared/money.pipe';
 import { Account } from '../accounts/account';
+import { accessDenied } from '../accounts/accounts.service';
 import { TYPES, placeOf } from './transaction';
 import { TransactionsService } from './transactions.service';
 
@@ -20,7 +21,7 @@ import { TransactionsService } from './transactions.service';
   selector: 'app-transaction-detail',
   imports: [MoneyPipe, RouterLink],
   templateUrl: './transaction-detail.html',
-  styleUrl: './transactions.scss',
+  styleUrl: './transaction-detail.scss',
   host: { '(keydown.escape)': 'closed.emit()' },
 })
 export class TransactionDetail {
@@ -37,6 +38,8 @@ export class TransactionDetail {
     // 400 : identifiant mal formé dans l'adresse.
     return error instanceof HttpErrorResponse && [400, 404].includes(error.status);
   });
+  /** Refus que réessayer ne changerait pas. */
+  protected readonly refusal = computed(() => accessDenied(this.transaction.error()));
   protected readonly place = computed(() =>
     this.transaction.hasValue() ? placeOf(this.transaction.value(), this.accounts()) : undefined,
   );
