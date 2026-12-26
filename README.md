@@ -306,6 +306,15 @@ cd web && npm install && npm start      # http://localhost:4200
 Prérequis : Java 25, Node 24, Docker ([installation du poste](docs/setup-laptop.md)).
 Au tout premier lancement, Keycloak met environ une minute à créer sa base.
 
+**Avec des données de démonstration** — 12 mois d'historique pour `alice` et `bob`, créés si la base ne contient aucun client :
+
+```bash
+cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+Sur une base créée avant SPEC-005, il faut repartir de zéro : le realm Keycloak fixe désormais les identifiants d'`alice` et `bob`.
+`docker compose --profile core down -v` **efface toutes les données locales** (PostgreSQL, Redis, Keycloak), puis `docker compose --profile core up -d` les recrée.
+
 **Avec l'observabilité** (environ 1 Go de RAM en plus) :
 
 ```bash

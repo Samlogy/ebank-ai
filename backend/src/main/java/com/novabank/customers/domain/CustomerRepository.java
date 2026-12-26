@@ -5,6 +5,8 @@ import java.util.UUID;
 
 public interface CustomerRepository {
 
+    long count();
+
     Optional<Customer> findById(UUID id);
 
     Optional<Customer> findByKeycloakId(String keycloakId);
