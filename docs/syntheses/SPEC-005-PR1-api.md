@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| PR | [#15](https://github.com/Samlogy/ebank-ai/pull/15), vers `develop` |
+| PR | [#15](https://github.com/Samlogy/ebank-ai/pull/15), mergée (squash) dans `develop` le 26/12/2026 |
 | Spec | [SPEC-005](../specs/SPEC-005-transaction-history.md), il reste les pages web (PR 2) et les données de démo (PR 3) |
 
 ## 1. En bref
