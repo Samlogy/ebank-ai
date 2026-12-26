@@ -1,0 +1,15 @@
+package com.novabank.accounts.domain;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface PocketRepository {
+
+    List<Pocket> findByAccountIdInAndStatusOrderByCreatedAt(Collection<UUID> accountIds, PocketStatus status);
+
+    Optional<Pocket> findByIdAndAccountId(UUID id, UUID accountId);
+
+    Pocket save(Pocket pocket);
+}

@@ -20,14 +20,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.jayway.jsonpath.JsonPath;
 import com.novabank.TestUsers;
-import com.novabank.TestcontainersConfiguration;
-import com.novabank.accounts.application.AccountService;
 import com.novabank.accounts.domain.Iban;
-import com.novabank.ledger.api.LedgerCommands;
 import com.novabank.ledger.api.LedgerOwnerType;
-import com.novabank.ledger.api.LedgerQueries;
 import com.novabank.shared.api.Money;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -46,43 +41,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
 
-@SpringBootTest(properties = "novabank.keycloak.issuer-uri=http://localhost:1/realms/ebank")
-@AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
-@Import(TestcontainersConfiguration.class)
-class AccountsIntegrationTest {
-
-    private static final String ACCOUNTS = "/api/v1/accounts";
-
-    @Autowired
-    MockMvc mvc;
-
-    @Autowired
-    JdbcClient jdbc;
-
-    @Autowired
-    AccountService accounts;
-
-    /** Le bouchon renvoie 0 ; l'espion permet de compter les appels et de simuler des soldes. */
-    @MockitoSpyBean
-    LedgerQueries ledger;
-
-    /** Même objet que {@link #ledger}, vu par son autre interface. */
-    @Autowired
-    LedgerCommands ledgerCommands;
+class AccountsIntegrationTest extends AccountsApiTest {
 
     private final String alice = "sub-" + UUID.randomUUID();
     private final String bob = "sub-" + UUID.randomUUID();
@@ -259,45 +224,5 @@ class AccountsIntegrationTest {
                 .andExpect(jsonPath("$.components.schemas.Money.properties.amount.type").value("string"))
                 .andExpect(jsonPath("$.components.schemas.Rib").exists())
                 .andExpect(jsonPath("$.components.schemas.Account").exists());
-    }
-
-    /** Premier appel : crée le client, puis son compte courant en asynchrone. */
-    private String checkingAccount(String subject) throws Exception {
-        String body = await().atMost(Duration.ofSeconds(5)).until(
-                () -> list(subject).andReturn().getResponse().getContentAsString(),
-                json -> JsonPath.<Integer>read(json, "$.length()") > 0);
-        return JsonPath.read(body, "$[0].id");
-    }
-
-    private ResultActions list(String subject) throws Exception {
-        return mvc.perform(get(ACCOUNTS).with(TestUsers.customer(subject))).andExpect(status().isOk());
-    }
-
-    private ResultActions openSavings(String subject) throws Exception {
-        return mvc.perform(post(ACCOUNTS).with(TestUsers.customer(subject)).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"SAVINGS\"}"));
-    }
-
-    private ResultActions rename(String subject, String path, String body) throws Exception {
-        return mvc.perform(patch(path).with(TestUsers.customer(subject)).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(body));
-    }
-
-    private UUID customerId(String subject) {
-        return jdbc.sql("select id from customers.customer where keycloak_id = ?").param(subject)
-                .query(UUID.class).single();
-    }
-
-    private String iban(String accountId) {
-        return jdbc.sql("select iban from accounts.account where id = ?").param(UUID.fromString(accountId))
-                .query(String.class).single();
-    }
-
-    private List<String> audited(String type, String subject) {
-        UUID actor = customerId(subject);
-        return await().atMost(Duration.ofSeconds(5)).until(
-                () -> jdbc.sql("select payload::text from audit.audit_event where type = ? and actor_id = ?")
-                        .params(type, actor).query(String.class).list(),
-                rows -> !rows.isEmpty());
     }
 }

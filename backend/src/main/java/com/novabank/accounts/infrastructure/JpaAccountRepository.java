@@ -13,7 +13,7 @@ interface JpaAccountRepository extends AccountRepository, Repository<Account, UU
     long nextAccountNumber();
 
     @Override
-    default void lockOpenings(UUID customerId) {
+    default void lockCustomerAccounts(UUID customerId) {
         advisoryLock("accounts.open:" + customerId);
     }
 

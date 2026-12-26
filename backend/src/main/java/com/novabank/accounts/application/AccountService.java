@@ -9,6 +9,9 @@ import com.novabank.accounts.domain.AccountRepository;
 import com.novabank.accounts.domain.AccountStatus;
 import com.novabank.accounts.domain.AccountType;
 import com.novabank.accounts.domain.Iban;
+import com.novabank.accounts.domain.Pocket;
+import com.novabank.accounts.domain.PocketRepository;
+import com.novabank.accounts.domain.PocketStatus;
 import com.novabank.ledger.api.LedgerCommands;
 import com.novabank.ledger.api.LedgerOwnerType;
 import com.novabank.ledger.api.LedgerQueries;
@@ -18,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -34,13 +38,15 @@ public class AccountService {
     private static final String BRANCH_CODE = "00001";
 
     private final AccountRepository accounts;
+    private final PocketRepository pockets;
     private final LedgerCommands ledgerCommands;
     private final LedgerQueries ledgerQueries;
     private final ApplicationEventPublisher events;
 
-    AccountService(AccountRepository accounts, LedgerCommands ledgerCommands, LedgerQueries ledgerQueries,
-            ApplicationEventPublisher events) {
+    AccountService(AccountRepository accounts, PocketRepository pockets, LedgerCommands ledgerCommands,
+            LedgerQueries ledgerQueries, ApplicationEventPublisher events) {
         this.accounts = accounts;
+        this.pockets = pockets;
         this.ledgerCommands = ledgerCommands;
         this.ledgerQueries = ledgerQueries;
         this.events = events;
@@ -49,7 +55,7 @@ public class AccountService {
     /** Sans effet si le client a déjà un compte courant : l'événement d'inscription peut être rejoué. */
     @Transactional
     public void openCheckingAccount(UUID customerId) {
-        accounts.lockOpenings(customerId);
+        accounts.lockCustomerAccounts(customerId);
         if (canOpen(customerId, AccountType.CHECKING)) {
             open(customerId, AccountType.CHECKING);
         }
@@ -57,7 +63,7 @@ public class AccountService {
 
     @Transactional
     public AccountView openSavingsAccount(UUID customerId) {
-        accounts.lockOpenings(customerId);
+        accounts.lockCustomerAccounts(customerId);
         if (!canOpen(customerId, AccountType.SAVINGS)) {
             throw new AccountLimitReachedException(AccountType.SAVINGS);
         }
@@ -66,11 +72,7 @@ public class AccountService {
 
     @Transactional(readOnly = true)
     public List<AccountView> list(UUID customerId) {
-        List<Account> owned = accounts.findByCustomerIdOrderByOpenedAt(customerId);
-        Map<UUID, Money> balances = ledgerQueries.balancesOf(
-                owned.stream().map(Account::ledgerAccountId).collect(Collectors.toSet()));
-        return owned.stream().map(account -> new AccountView(account, balances.get(account.ledgerAccountId())))
-                .toList();
+        return withBalances(accounts.findByCustomerIdOrderByOpenedAt(customerId));
     }
 
     @Transactional(readOnly = true)
@@ -114,6 +116,21 @@ public class AccountService {
     }
 
     private AccountView withBalance(Account account) {
-        return new AccountView(account, ledgerQueries.balanceOf(account.ledgerAccountId()));
+        return withBalances(List.of(account)).getFirst();
+    }
+
+    /** Une requête pour les pockets et un appel au ledger, quel que soit le nombre de comptes. */
+    private List<AccountView> withBalances(List<Account> owned) {
+        Map<UUID, List<Pocket>> pocketsByAccount = pockets.findByAccountIdInAndStatusOrderByCreatedAt(
+                        owned.stream().map(Account::id).toList(), PocketStatus.ACTIVE).stream()
+                .collect(Collectors.groupingBy(Pocket::accountId));
+        Map<UUID, Money> balances = ledgerQueries.balancesOf(Stream.concat(
+                        owned.stream().map(Account::ledgerAccountId),
+                        pocketsByAccount.values().stream().flatMap(List::stream).map(Pocket::ledgerAccountId))
+                .collect(Collectors.toSet()));
+        return owned.stream().map(account -> new AccountView(account, balances.get(account.ledgerAccountId()),
+                pocketsByAccount.getOrDefault(account.id(), List.of()).stream()
+                        .map(pocket -> new PocketView(pocket, balances.get(pocket.ledgerAccountId())))
+                        .toList())).toList();
     }
 }

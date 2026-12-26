@@ -2,12 +2,12 @@ package com.novabank.accounts.application;
 
 import com.novabank.accounts.domain.Account;
 import com.novabank.shared.api.Money;
+import java.util.List;
 
-/** Un compte et son solde, lu dans le ledger. */
-public record AccountView(Account account, Money mainBalance) {
+/** Un compte et ses pockets actives, avec leurs soldes lus dans le ledger. */
+public record AccountView(Account account, Money mainBalance, List<PocketView> pockets) {
 
-    /** Les pockets s'y ajouteront (SPEC-003, AC-6). */
     public Money totalBalance() {
-        return mainBalance;
+        return pockets.stream().map(PocketView::balance).reduce(mainBalance, Money::add);
     }
 }
