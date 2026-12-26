@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| PR | [#13](https://github.com/Samlogy/ebank-ai/pull/13), vers `develop` |
+| PR | [#13](https://github.com/Samlogy/ebank-ai/pull/13), mergée (squash) dans `develop` le 26/12/2026 |
 | Spec | [SPEC-004](../specs/SPEC-004-ledger-transfers.md), il reste les pages web (PR 3) |
 | ADR lié | [0012](../adr/0012-pessimistic-ledger-locking.md) (verrouillage du ledger) |
 
