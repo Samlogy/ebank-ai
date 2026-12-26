@@ -79,7 +79,7 @@ class LedgerIntegrationTest {
 
     /** Montants signés des postings ; {@code USD} remplace la devise du dernier. */
     @ParameterizedTest
-    @CsvSource({"-10 9.99,EUR", "-10 10 0.01,EUR", "10 10,EUR", "10,EUR", "'',EUR", "-10 10,USD"})
+    @CsvSource({"-10 9.99,EUR", "-10 10 0.01,EUR", "10 10,EUR", "10,EUR", "'',EUR", "-10 10,USD", "0 0,EUR", "-10 10 0,EUR"})
     void AC1_shouldRefuseUnbalancedEntry(String amounts, String lastCurrency) {
         UUID reference = UUID.randomUUID();
         List<UUID> accounts = List.of(funded("100"), funded("100"), funded("100"));
@@ -177,6 +177,45 @@ class LedgerIntegrationTest {
     }
 
     @Test
+    void AC4_shouldReverseOnlyOnceWithConcurrentRequests() throws Exception {
+        UUID source = funded("100");
+        UUID target = account();
+        UUID original = commands.post(entry(UUID.randomUUID(), move(source, target, "30")));
+        // Assez pour deux extournes : seul le contrôle peut refuser la seconde.
+        commands.post(entry(UUID.randomUUID(), move(source, target, "70")));
+
+        List<String> results = inParallel(8, i -> () -> commands.reverse(original));
+
+        assertThat(results).containsOnly("OK", "ENTRY_ALREADY_REVERSED");
+        assertThat(results.stream().filter("OK"::equals)).hasSize(1);
+        assertThat(queries.balanceOf(source)).isEqualTo(eur("30"));
+    }
+
+    @Test
+    void AC4_shouldRefuseToReverseMoneyAlreadySpent() {
+        UUID source = funded("100");
+        UUID target = account();
+        UUID original = commands.post(entry(UUID.randomUUID(), move(source, target, "30")));
+        commands.post(entry(UUID.randomUUID(), move(target, account(), "0.01")));
+
+        assertRefused("INSUFFICIENT_FUNDS", () -> commands.reverse(original));
+        assertThat(queries.balancesOf(Set.of(source, target)))
+                .isEqualTo(Map.of(source, eur("70"), target, eur("29.99")));
+    }
+
+    @Test
+    void shouldRefuseAnotherCurrencyThanTheAccount() {
+        UUID source = funded("100");
+        assertRefused("CURRENCY_MISMATCH", () -> commands.post(entry(UUID.randomUUID(), List.of(
+                new PostingLine(source, Money.of("-10", "USD")), new PostingLine(account(), Money.of("10", "USD"))))));
+    }
+
+    @Test
+    void shouldNotShowZeroForAnUnknownAccount() {
+        assertThatThrownBy(() -> queries.balanceOf(UUID.randomUUID())).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void shouldLetOnlyTheBankGoBelowZero() {
         UUID customer = funded("100");
         UUID reference = UUID.randomUUID();
@@ -233,7 +272,8 @@ class LedgerIntegrationTest {
         UUID source = funded("100");
         UUID target = account();
 
-        List<String> results = inParallel(50, i -> entry(UUID.randomUUID(), move(source, target, "10")));
+        List<String> results = inParallel(50,
+                i -> () -> commands.post(entry(UUID.randomUUID(), move(source, target, "10"))));
 
         assertThat(results).containsOnly("OK", "INSUFFICIENT_FUNDS");
         assertThat(results.stream().filter("OK"::equals)).hasSize(10);
@@ -249,25 +289,25 @@ class LedgerIntegrationTest {
         UUID first = funded("1000");
         UUID second = funded("1000");
 
-        List<String> results = inParallel(60, i -> entry(UUID.randomUUID(),
-                i % 2 == 0 ? move(first, second, "1") : move(second, first, "1")));
+        List<String> results = inParallel(60, i -> () -> commands.post(entry(UUID.randomUUID(),
+                i % 2 == 0 ? move(first, second, "1") : move(second, first, "1"))));
 
         assertThat(results).containsOnly("OK");
         assertThat(queries.balancesOf(Set.of(first, second)))
                 .isEqualTo(Map.of(first, eur("1000"), second, eur("1000")));
     }
 
-    private List<String> inParallel(int count, IntFunction<NewJournalEntry> entries) throws Exception {
+    private List<String> inParallel(int count, IntFunction<Runnable> actions) throws Exception {
         CountDownLatch start = new CountDownLatch(1);
         List<Future<String>> calls = new ArrayList<>();
         List<String> results = new ArrayList<>();
         try (ExecutorService executor = Executors.newFixedThreadPool(count)) {
             for (int i = 0; i < count; i++) {
-                NewJournalEntry entry = entries.apply(i);
+                Runnable action = actions.apply(i);
                 calls.add(executor.submit(() -> {
                     start.await();
                     try {
-                        commands.post(entry);
+                        action.run();
                         return "OK";
                     } catch (BusinessException refused) {
                         return refused.code();

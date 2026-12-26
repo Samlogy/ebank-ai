@@ -20,9 +20,10 @@ public interface LedgerCommands {
     /**
      * Passe une écriture, met les soldes à jour et publie {@code LedgerEntryPosted}.
      * <ul>
-     * <li>{@code ENTRY_NOT_BALANCED} : moins de deux postings, ou somme non nulle dans une devise ;</li>
+     * <li>{@code ENTRY_NOT_BALANCED} : moins de deux postings, un posting nul, ou une somme non nulle dans une devise ;</li>
      * <li>{@code LEDGER_ACCOUNT_NOT_FOUND} : compte inconnu ;</li>
-     * <li>{@code INSUFFICIENT_FUNDS} : un compte autre que {@code BANK_INTERNAL} deviendrait négatif.</li>
+     * <li>{@code INSUFFICIENT_FUNDS} : un compte autre que {@code BANK_INTERNAL} deviendrait négatif ;</li>
+     * <li>{@code CURRENCY_MISMATCH} : devise différente de celle du compte.</li>
      * </ul>
      *
      * @return identifiant de l'écriture
@@ -33,7 +34,8 @@ public interface LedgerCommands {
      * Passe l'écriture inverse ; l'écriture d'origine ne change pas.
      * <ul>
      * <li>{@code ENTRY_NOT_FOUND} : écriture inconnue ;</li>
-     * <li>{@code ENTRY_ALREADY_REVERSED} : déjà extournée.</li>
+     * <li>{@code ENTRY_ALREADY_REVERSED} : déjà extournée ;</li>
+     * <li>{@code INSUFFICIENT_FUNDS} : le bénéficiaire a déjà dépensé l'argent.</li>
      * </ul>
      *
      * @return identifiant de la nouvelle écriture
