@@ -46,7 +46,13 @@ flowchart LR
 
 ## 5. Vérifications
 
-- **Tests :** 330 tests backend au vert.
+- **Tests :** 334 tests backend au vert.
+- **Relecture :** aucun point bloquant. Corrigé ensuite :
+  - la reconstruction pouvait remplacer un nom d'origine par un nom plus récent ;
+  - un nom de plus de 255 caractères bloquait l'historique des deux clients ;
+  - un virement avec frais affichait « Plusieurs comptes » au lieu du bénéficiaire ;
+  - un téléchargement annulé remplissait les journaux d'erreurs ;
+  - deux tests ne prouvaient pas ce qu'ils annonçaient (nom de la contrepartie, envoi au fil de l'eau).
 - **Vitesse :** sur 100 000 lignes d'un même client, chaque recherche testée répond en moins de 150 ms. Une première version mettait 178 ms pour une recherche de texte ; le texte est maintenant stocké en minuscules.
 
 ## 6. Écarts et dette
@@ -55,6 +61,7 @@ flowchart LR
 |---|---|
 | Un virement montre à chacun le nom complet de l'autre : payer 0,01 € suffit pour connaître le titulaire d'un IBAN | À décider |
 | Le ledger ne garde pas le commerçant : si la table est perdue, il l'est aussi | À décider (zone 🧠) |
+| Le remboursement d'un paiement par carte affiche « NovaBank », pas le commerçant | SPEC-007 |
 | Un mot tapé sans ses accents n'est pas trouvé | À décider |
 | L'export coupé à 10 000 lignes ne le signale pas dans le fichier | PR 2, dans la page |
 

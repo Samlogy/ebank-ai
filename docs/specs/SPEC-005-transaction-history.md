@@ -99,7 +99,7 @@ Contraintes / index : `UNIQUE(ledger_entry_id, ledger_account_id)` (idempotence)
 - Le générateur de seed crée les comptes ledger internes `BANK_MERCHANT_SETTLEMENT` et `BANK_PAYROLL` (contreparties).
 - La recherche `q` utilise `plainto_tsquery('french', q)` + `pg_trgm` pour les noms de commerçants. Elle trouve les mots accordés et les morceaux de mots, mais pas un mot tapé sans ses accents.
 - **Dates** : `from` et `to` sont des jours à Paris, `to` inclus. Sans `to`, la période de 24 mois se compte jusqu'à aujourd'hui.
-- **Contrepartie** : pour un autre client, prénom et nom du titulaire et IBAN masqué, jamais le libellé de son compte. Pour ses propres comptes, leur libellé. Pour un compte interne sans métadonnée, `NovaBank`. Les noms sont ceux du jour de l'opération.
+- **Contrepartie** : pour un autre client, prénom et nom du titulaire et IBAN masqué, jamais le libellé de son compte. Pour ses propres comptes, leur libellé. Sans nom connu : « Client NovaBank », jamais l'identifiant de connexion. Plusieurs clients en face : « Plusieurs comptes ». Pour un compte interne sans métadonnée : `NovaBank`. Les noms sont ceux du jour de l'opération.
 - **Métadonnées d'une écriture** : `merchant` (paiement carte) et `counterparty` (autre contrepartie extérieure, ex. un employeur).
 - **Extourne** : une nouvelle ligne de type `OTHER`, « Annulation : … ». La ligne d'origine reste.
 - **Mouvement de pocket** : deux lignes pour le même client, une par côté.
@@ -107,7 +107,7 @@ Contraintes / index : `UNIQUE(ledger_entry_id, ledger_account_id)` (idempotence)
 - **Export** : les 10 000 lignes les plus récentes. Un libellé qui commence par `=`, `+`, `-` ou `@` est précédé d'une apostrophe : il peut venir d'un autre client, et un tableur l'exécuterait.
 
 ## 8. Exigences non fonctionnelles
-- Projection idempotente et rejouable : commande d'administration `POST /api/v1/admin/transactions/rebuild` (rôle ADMIN) qui reconstruit depuis le ledger. Elle ne supprime rien, ne publie pas `TransactionRecorded`, et garde les commerçants et catégories déjà connus, que le ledger ne conserve pas. Elle est auditée (`TransactionsRebuilt`).
+- Projection idempotente et rejouable : commande d'administration `POST /api/v1/admin/transactions/rebuild` (rôle ADMIN) qui reconstruit depuis le ledger. Elle ne supprime rien, ne publie pas `TransactionRecorded`, et ne touche ni aux contreparties, ni aux commerçants, ni aux catégories déjà connus : le ledger ne les conserve pas. Elle est auditée (`TransactionsRebuilt`).
 - L'export CSV est audité (`TransactionsExported`).
 
 ## 9. UI
