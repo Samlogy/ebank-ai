@@ -1,4 +1,4 @@
-# ADR-0005 — Verrou pessimiste ordonné sur les soldes du ledger
+# ADR-0012 — Verrou pessimiste ordonné sur les soldes du ledger
 
 - **Statut** : Accepté
 - **Date** : 2026-12-26
@@ -25,8 +25,9 @@ Ces chiffres comparent les deux options entre elles. Ils ne donnent pas le débi
 Option 1 : verrouiller les lignes `ledger_balance` de l'écriture, triées par ID, puis contrôler le solde sur ces lignes.
 
 ## Conséquences
-- ✅ Pas de solde négatif ni d'interblocage : deux tests de concurrence le vérifient dans la CI.
+- ✅ Pas de solde négatif ni d'interblocage entre écritures : la CI teste 50 débits simultanés, des écritures croisées et l'ordre des verrous.
 - ✅ Une écriture acceptée n'a pas besoin d'être rejouée.
+- ⚠️ Aucune limite d'attente (`lock_timeout`) : une transaction bloquée fait attendre les autres.
 - ⚠️ Le verrou dure jusqu'à la fin de la transaction de l'appelant : ne pas y faire d'appel réseau.
 - ⚠️ Un appelant qui passe plusieurs écritures dans une même transaction perd la garantie d'ordre. Préférer une seule écriture à plusieurs postings (SPEC-006).
 - ⚠️ Un compte interne de la banque très sollicité (paiements carte, SPEC-007) devient un point d'attente. À mesurer à ce moment-là.

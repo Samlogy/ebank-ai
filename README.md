@@ -214,6 +214,7 @@ stateDiagram-v2
 | [ADR-0002](docs/adr/0002-double-entry-ledger.md) | Ledger en double entrée, écritures immuables | Solde exact, auditable, l'argent ne peut ni apparaître ni disparaître |
 | [ADR-0003](docs/adr/0003-ai-never-moves-money.md) | L'IA ne déplace jamais d'argent | Protège contre les erreurs et les injections de prompt |
 | [ADR-0004](docs/adr/0004-bff-authentication.md) | BFF pour le web, JWT pour mobile et MCP | Pas de token exposé au navigateur |
+| [ADR-0012](docs/adr/0012-pessimistic-ledger-locking.md) | Verrou pessimiste ordonné sur les soldes | Jamais de solde négatif ni d'interblocage entre écritures, mesuré face au verrou optimiste |
 
 **Règles bancaires appliquées partout :** montants en `BigDecimal` · idempotence sur chaque mouvement d'argent ·
 rien n'est supprimé (statuts) · audit de toute action sensible · données personnelles masquées dans les logs ·
@@ -288,7 +289,7 @@ flowchart LR
 ```
 
 - Une spec = une branche = une PR.
-- Le cœur bancaire (ledger, virements), l'agent IA et les evals sont **écrits à la main**.
+- L'agent IA et les evals sont **écrits à la main**.
 - Commandes Claude Code : `/write-spec`, `/implement-spec`.
 
 ---
