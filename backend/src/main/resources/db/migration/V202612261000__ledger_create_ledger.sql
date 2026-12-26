@@ -25,14 +25,15 @@ CREATE TABLE ledger.posting (
     id                UUID          NOT NULL PRIMARY KEY,
     journal_entry_id  UUID          NOT NULL REFERENCES ledger.journal_entry (id),
     ledger_account_id UUID          NOT NULL REFERENCES ledger.ledger_account (id),
-    amount            NUMERIC(19,4) NOT NULL CHECK (amount <> 0),
+    -- 2 décimales, comme Money : un montant plus précis fausserait le solde affiché.
+    amount            NUMERIC(19,4) NOT NULL CHECK (amount <> 0 AND amount = round(amount, 2)),
     currency          CHAR(3)       NOT NULL
 );
 
 CREATE INDEX posting_by_entry_idx ON ledger.posting (journal_entry_id);
 CREATE INDEX posting_by_account_idx ON ledger.posting (ledger_account_id);
 
--- Projection : seule table modifiable, dans la transaction de l'écriture.
+-- Projection : seule table qui accepte un UPDATE, dans la transaction de l'écriture.
 CREATE TABLE ledger.ledger_balance (
     ledger_account_id UUID          NOT NULL PRIMARY KEY REFERENCES ledger.ledger_account (id),
     balance           NUMERIC(19,4) NOT NULL,
@@ -43,9 +44,17 @@ CREATE TABLE ledger.ledger_balance (
 -- et pour un propriétaire ordinaire il bloque aussi le contrôle de la clé étrangère de posting.
 CREATE FUNCTION ledger.refuse_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    RAISE EXCEPTION '% is append-only', TG_TABLE_NAME;
+    RAISE EXCEPTION '% refused on ledger.%', TG_OP, TG_TABLE_NAME;
 END;
 $$;
+
+CREATE TRIGGER ledger_account_append_only
+    BEFORE UPDATE OR DELETE OR TRUNCATE ON ledger.ledger_account
+    FOR EACH STATEMENT EXECUTE FUNCTION ledger.refuse_change();
+
+CREATE TRIGGER ledger_balance_never_deleted
+    BEFORE DELETE OR TRUNCATE ON ledger.ledger_balance
+    FOR EACH STATEMENT EXECUTE FUNCTION ledger.refuse_change();
 
 CREATE TRIGGER journal_entry_append_only
     BEFORE UPDATE OR DELETE OR TRUNCATE ON ledger.journal_entry

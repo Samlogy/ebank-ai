@@ -3,6 +3,7 @@ package com.novabank.ledger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.awaitility.Awaitility.await;
 
 import com.novabank.TestcontainersConfiguration;
 import com.novabank.ledger.api.JournalEntryType;
@@ -15,6 +16,7 @@ import com.novabank.ledger.api.events.LedgerEntryPosted;
 import com.novabank.shared.api.BusinessException;
 import com.novabank.shared.api.Money;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Currency;
@@ -34,13 +36,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** SPEC-004, partie ledger. Passe uniquement par {@code ledger.api} : l'implémentation reste libre. */
@@ -140,12 +142,20 @@ class LedgerIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-            "update ledger.journal_entry set description = 'x'", "delete from ledger.journal_entry",
-            "truncate ledger.journal_entry cascade", "update ledger.posting set amount = 1",
-            "delete from ledger.posting", "truncate ledger.posting"})
-    void AC3_shouldRefuseToAlterEntries(String sql) {
-        assertThatThrownBy(() -> jdbc.sql(sql).update()).hasMessageContaining("append-only");
+    @CsvSource({
+            "update ledger.journal_entry set description = 'x', journal_entry",
+            "delete from ledger.journal_entry, journal_entry",
+            "truncate ledger.journal_entry cascade, journal_entry",
+            "update ledger.posting set amount = 1, posting",
+            "delete from ledger.posting, posting",
+            "truncate ledger.posting, posting",
+            "update ledger.ledger_account set owner_type = 'BANK_INTERNAL', ledger_account",
+            "delete from ledger.ledger_account, ledger_account",
+            "delete from ledger.ledger_balance, ledger_balance",
+            "truncate ledger.ledger_balance, ledger_balance"})
+    void AC3_shouldRefuseToAlterTheLedger(String sql, String table) {
+        // Le nom de la table prouve que c'est bien son trigger qui refuse.
+        assertThatThrownBy(() -> jdbc.sql(sql).update()).hasMessageContaining("refused on ledger." + table);
     }
 
     @Test
@@ -245,6 +255,19 @@ class LedgerIntegrationTest {
         assertThat(queries.balanceOf(source)).isEqualTo(eur("100"));
     }
 
+    /** Sinon un crédit déjà appliqué pourrait être validé sans son débit. */
+    @Test
+    void shouldCondemnTheTransactionEvenWhenTheCallerCatchesTheRefusal() {
+        UUID source = funded("10");
+        UUID target = account();
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status ->
+                assertRefused("INSUFFICIENT_FUNDS",
+                        () -> commands.post(entry(UUID.randomUUID(), move(source, target, "30"))))))
+                .isInstanceOf(UnexpectedRollbackException.class);
+        assertThat(queries.balancesOf(Set.of(source, target)))
+                .isEqualTo(Map.of(source, eur("10"), target, eur("0")));
+    }
+
     @Test
     void shouldPublishEveryEntry() {
         UUID source = funded("100");
@@ -262,7 +285,10 @@ class LedgerIntegrationTest {
         assertThat(event.postings()).containsExactlyInAnyOrderElementsOf(postings);
         assertThat(event.metadata()).isEqualTo(Map.of("merchant", "Au bon pain"));
         assertThat(event.occurredAt()).isNotNull();
+        assertThat(event.reversalOf()).isNull();
+        assertThat(event.toString()).doesNotContain("Boulangerie", "pain");
         assertThat(published(reversal).type()).isEqualTo(JournalEntryType.REVERSAL);
+        assertThat(published(reversal).reversalOf()).isEqualTo(posted);
     }
 
     /** Même scénario que AC-7, au niveau du ledger. */
@@ -282,7 +308,41 @@ class LedgerIntegrationTest {
         assertThat(sumOfPostings(source)).isEqualByComparingTo("0");
     }
 
-    /** Verrous pris dans un ordre différent selon le sens : PostgreSQL annulerait une des transactions. */
+    /**
+     * Le test suivant ne provoque un interblocage que par chance ; celui-ci vérifie l'ordre lui-même.
+     * Tant que le plus petit ID est pris ailleurs, l'écriture attend sans avoir verrouillé le plus grand.
+     */
+    @Test
+    @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void AC7_shouldLockBalancesInIdOrder() throws Exception {
+        // Lignes en base dans l'ordre inverse des ID, pour que l'ordre de lecture naturel soit le mauvais.
+        UUID older = funded("100");
+        UUID newer = funded("100");
+        while (newer.toString().compareTo(older.toString()) > 0) {
+            older = newer;
+            newer = funded("100");
+        }
+        UUID largest = older;
+        UUID held = newer;
+        String lock = "select balance from ledger.ledger_balance where ledger_account_id = ? for update";
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<UUID> posted = transactions.execute(status -> {
+                jdbc.sql(lock).param(held).query().singleRow();
+                Future<UUID> waiting = executor.submit(
+                        () -> commands.post(entry(UUID.randomUUID(), move(largest, held, "10"))));
+                await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.sql("""
+                        select count(*) from pg_stat_activity
+                        where wait_event_type = 'Lock' and query like '%ledger_balance%'""")
+                        .query(Integer.class).single() == 1);
+                jdbc.sql(lock + " nowait").param(largest).query().singleRow();
+                return waiting;
+            });
+            assertThat(posted.get(10, TimeUnit.SECONDS)).isNotNull();
+        }
+        assertThat(queries.balanceOf(held)).isEqualTo(eur("110"));
+    }
+
+    /** Écritures croisées entre deux comptes. */
     @Test
     @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void AC7_shouldNotDeadlockOnCrossedEntries() throws Exception {

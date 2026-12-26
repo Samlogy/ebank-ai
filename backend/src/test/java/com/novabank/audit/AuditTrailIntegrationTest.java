@@ -55,10 +55,11 @@ class AuditTrailIntegrationTest {
     @Test
     void shouldAuditLedgerEntryWithoutPersonalData() {
         UUID entryId = UUID.randomUUID();
+        UUID reversed = UUID.randomUUID();
         List<PostingLine> postings = List.of(new PostingLine(UUID.randomUUID(), Money.of("-30", "EUR")),
                 new PostingLine(UUID.randomUUID(), Money.of("30", "EUR")));
         transactions.executeWithoutResult(status -> publisher.publishEvent(new LedgerEntryPosted(entryId,
-                JournalEntryType.TRANSFER, "TRANSFER", UUID.randomUUID(), "Loyer de Bob", postings,
+                JournalEntryType.REVERSAL, reversed, "TRANSFER", UUID.randomUUID(), "Loyer de Bob", postings,
                 Map.of("merchant", "Chez Bob"), Instant.now())));
 
         Map<String, Object> row = await().atMost(Duration.ofSeconds(5)).until(
@@ -67,7 +68,7 @@ class AuditTrailIntegrationTest {
                         .param(entryId.toString()).query().listOfRows(),
                 rows -> rows.size() == 1).getFirst();
         assertThat(row).containsEntry("actor_type", "SYSTEM");
-        assertThat(row.get("payload").toString()).contains("-30.00").doesNotContain("Bob");
+        assertThat(row.get("payload").toString()).contains("-30.00", reversed.toString()).doesNotContain("Bob");
         awaitEmptyRegistry();
     }
 

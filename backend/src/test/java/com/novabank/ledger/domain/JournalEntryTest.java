@@ -46,6 +46,13 @@ class JournalEntryTest {
     }
 
     @Test
+    void AC4_shouldNotReverseAReversal() {
+        JournalEntry reversal = entry(move(bank, "-30"), move(customer, "30")).reverse();
+        assertThatThrownBy(reversal::reverse).isInstanceOfSatisfying(LedgerException.class,
+                refused -> assertThat(refused.code()).isEqualTo("ENTRY_NOT_REVERSIBLE"));
+    }
+
+    @Test
     void shouldReserveTheReversalType() {
         assertThatIllegalArgumentException().isThrownBy(() -> JournalEntry.of("REVERSAL", "TRANSFER",
                 UUID.randomUUID(), null, List.of(move(bank, "-1"), move(customer, "1"))));

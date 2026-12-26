@@ -95,7 +95,7 @@ public class LedgerService implements LedgerCommands, LedgerQueries {
         balances.forEach(balance -> balance.apply(entry));
         ledger.append(entry);
         events.publishEvent(new LedgerEntryPosted(entry.id(), JournalEntryType.valueOf(entry.type()),
-                entry.referenceType(), entry.referenceId(), entry.description(), entry.movements().stream()
+                entry.reversalOf(), entry.referenceType(), entry.referenceId(), entry.description(), entry.movements().stream()
                         .map(movement -> new PostingLine(movement.ledgerAccountId(), movement.amount())).toList(),
                 metadata, entry.occurredAt()));
         return entry.id();

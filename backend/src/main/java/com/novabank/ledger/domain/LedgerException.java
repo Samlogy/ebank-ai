@@ -28,6 +28,11 @@ public class LedgerException extends BusinessException {
         return new LedgerException("ENTRY_NOT_FOUND", HttpStatus.NOT_FOUND, "Écriture introuvable");
     }
 
+    public static LedgerException notReversible() {
+        return new LedgerException("ENTRY_NOT_REVERSIBLE", HttpStatus.UNPROCESSABLE_CONTENT,
+                "Une extourne ne s'extourne pas : passez une nouvelle écriture");
+    }
+
     public static LedgerException alreadyReversed() {
         return new LedgerException("ENTRY_ALREADY_REVERSED", HttpStatus.CONFLICT, "Écriture déjà extournée");
     }

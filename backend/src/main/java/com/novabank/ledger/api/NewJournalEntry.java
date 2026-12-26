@@ -18,4 +18,10 @@ public record NewJournalEntry(JournalEntryType type, String referenceType, UUID 
         postings = List.copyOf(postings);
         metadata = Map.copyOf(metadata);
     }
+
+    /** Sans libellé ni métadonnées, qui peuvent contenir des données personnelles. */
+    @Override
+    public String toString() {
+        return "NewJournalEntry[type=%s, reference=%s:%s]".formatted(type, referenceType, referenceId);
+    }
 }

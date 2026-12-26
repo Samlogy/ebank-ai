@@ -53,6 +53,9 @@ public class JournalEntry {
 
     /** Écriture inverse, liée à celle-ci. */
     public JournalEntry reverse() {
+        if (reversalOf != null) {
+            throw LedgerException.notReversible();
+        }
         return create(REVERSAL, referenceType, referenceId, description, id, movements().stream()
                 .map(movement -> new Movement(movement.ledgerAccountId(), movement.amount().negate())).toList());
     }

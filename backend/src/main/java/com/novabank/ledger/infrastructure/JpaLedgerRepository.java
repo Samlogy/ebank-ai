@@ -65,6 +65,9 @@ class JpaLedgerRepository implements LedgerRepository {
 
     @Override
     public List<LedgerBalance> lockBalances(Set<UUID> ledgerAccountIds) {
+        // Charge les comptes en une requête, avant le verrou : LedgerBalance.account les lirait sinon un par un.
+        entities.createQuery("select a from LedgerAccount a where a.id in :ids", LedgerAccount.class)
+                .setParameter("ids", ledgerAccountIds).getResultList();
         return entities.createQuery("""
                         select b from LedgerBalance b where b.ledgerAccountId in :ids
                         order by b.ledgerAccountId""", LedgerBalance.class)
