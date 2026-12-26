@@ -37,6 +37,11 @@ class MoneyTest {
     }
 
     @Test
+    void shouldNegate() {
+        assertThat(Money.of("5.10", "EUR").negate()).isEqualTo(Money.of("-5.10", "EUR"));
+    }
+
+    @Test
     void shouldRejectNulls() {
         assertThatNullPointerException().isThrownBy(() -> new Money(null, null));
     }

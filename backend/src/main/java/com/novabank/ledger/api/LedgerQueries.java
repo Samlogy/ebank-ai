@@ -9,6 +9,6 @@ public interface LedgerQueries {
 
     Money balanceOf(UUID ledgerAccountId);
 
-    /** Un seul appel pour plusieurs comptes ; chaque ID demandé est présent dans le résultat. */
+    /** Un seul appel pour plusieurs comptes ; chaque ID demandé est présent dans le résultat, un ID inconnu est une erreur. */
     Map<UUID, Money> balancesOf(Set<UUID> ledgerAccountIds);
 }

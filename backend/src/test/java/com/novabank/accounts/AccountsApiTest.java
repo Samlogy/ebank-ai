@@ -43,7 +43,7 @@ abstract class AccountsApiTest {
     @Autowired
     AccountService accounts;
 
-    /** Le bouchon renvoie 0 ; l'espion permet de compter les appels et de simuler des soldes. */
+    /** L'espion permet de compter les appels et de simuler des soldes. */
     @MockitoSpyBean
     LedgerQueries ledger;
 
