@@ -1,0 +1,54 @@
+@if (failure()) {
+  <p role="alert">{{ failure() }}</p>
+}
+
+@if (notFound()) {
+  <h1>Virement introuvable</h1>
+} @else if (denied()) {
+  <p role="alert">{{ denied() }}</p>
+} @else if (transfer.error()) {
+  <p role="alert">Le virement n'a pas pu être chargé.</p>
+  <button type="button" (click)="transfer.reload()">Réessayer</button>
+} @else if (transfer.hasValue()) {
+  @let details = transfer.value();
+  <div role="status">
+    <h1>{{ titles[details.status] }}</h1>
+    @switch (details.status) {
+      @case ('REJECTED') {
+        <p>{{ reason(details.rejectionCode) }} Aucun montant n'a été débité.</p>
+      }
+      @case ('EXPIRED') {
+        <p>Il n'a pas été confirmé à temps. Aucun montant n'a été débité.</p>
+      }
+      @case ('PENDING_SCA') {
+        <p>
+          Un code OTP est nécessaire pour ce montant. Rien n'est débité avant votre confirmation.
+        </p>
+      }
+    }
+  </div>
+  <dl class="card">
+    <dt>Vers</dt>
+    <dd>{{ details.targetName }}</dd>
+    <dt>Montant</dt>
+    <dd>
+      <strong>{{ details.amount | money }}</strong>
+    </dd>
+    @if (details.label) {
+      <dt>Libellé</dt>
+      <dd>{{ details.label }}</dd>
+    }
+  </dl>
+  @if (details.status === 'PENDING_SCA') {
+    <button type="button" [disabled]="confirming()" (click)="confirm()">
+      Confirmer le virement
+    </button>
+  }
+} @else {
+  <p role="status">Chargement du virement…</p>
+}
+
+<p>
+  <a routerLink="/accounts">Mes comptes</a>
+  <a routerLink="/transfers/new">Nouveau virement</a>
+</p>

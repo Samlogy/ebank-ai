@@ -10,6 +10,7 @@ import {
 } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { problemOf } from '../../core/api/problem-detail';
+import { AMOUNT_MESSAGE, AMOUNT_PATTERN, toMoney } from '../../shared/amount-input';
 import { CreatePocketRequest, Pocket } from './account';
 import { AccountsService } from './accounts.service';
 
@@ -27,12 +28,10 @@ const FAILURES: Partial<Record<string, string>> = {
   ACCOUNT_NOT_ACTIVE: "Ce compte n'est plus actif.",
 };
 
-/** L'objectif reste une chaîne : seule la virgule française devient un point. */
 export function toRequest(model: typeof EMPTY): CreatePocketRequest {
-  const amount = model.goal.replace(/\s/g, '').replace(',', '.');
   return {
     name: model.name.trim(),
-    goalAmount: amount ? { amount, currency: 'EUR' } : undefined,
+    goalAmount: toMoney(model.goal) ?? undefined,
   };
 }
 
@@ -59,9 +58,7 @@ export class PocketForm {
         value().trim() ? undefined : { kind: 'required', message: 'Donnez un nom à la pocket.' },
       );
       maxLength(path.name, 40, { message: '40 caractères au maximum.' });
-      pattern(path.goal, /^\s*(?![0\s]+([.,]0+)?\s*$)(\d\s*){1,13}([.,]\d{1,2})?\s*$/, {
-        message: 'Montant positif attendu, avec 2 décimales au maximum.',
-      });
+      pattern(path.goal, AMOUNT_PATTERN, { message: AMOUNT_MESSAGE });
     },
     {
       submission: {
