@@ -15,6 +15,12 @@ Le jeton contient alors `acr: otp`, au lieu de `acr: password` (correspondance d
 
 Un realm créé avant SPEC-004 n'a pas ce flux : recréer la base locale.
 
+## Mot de passe oublié
+
+Le flux `reset password only` change le mot de passe, jamais l'OTP.
+Le flux fourni par Keycloak propose aussi un nouvel OTP : l'accès à la boîte mail suffirait alors à passer le step-up.
+Un client qui a perdu son application OTP doit donc passer par un administrateur.
+
 ## Réexporter le realm
 
 Pour réexporter après des modifications faites dans la console d'admin (http://localhost:8180) :
