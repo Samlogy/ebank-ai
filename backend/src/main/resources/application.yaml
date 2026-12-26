@@ -72,6 +72,12 @@ management:
         enabled: false
 
 novabank:
+  payments:
+    # Par client, sur 24 h glissantes, hors mouvements avec ses pockets.
+    daily-limit: 2000
+    # Au-delà de ce montant, un code OTP est exigé, à saisir avant sca-timeout.
+    sca-threshold: 500
+    sca-timeout: 10m
   keycloak:
     issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/ebank}
   web:

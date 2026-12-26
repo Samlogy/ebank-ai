@@ -77,7 +77,7 @@ public class PocketService {
 
     /**
      * Sans effet si la pocket est déjà clôturée.
-     * Avec le vrai ledger (SPEC-004), un crédit simultané devra être refusé une fois la pocket clôturée.
+     * Un virement vers la pocket prend le même verrou : il passe avant, et la pocket n'est plus vide, ou il est refusé.
      */
     @Transactional
     public PocketView close(UUID customerId, UUID accountId, UUID pocketId) {

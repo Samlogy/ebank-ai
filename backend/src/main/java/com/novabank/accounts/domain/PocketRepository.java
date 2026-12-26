@@ -11,5 +11,10 @@ public interface PocketRepository {
 
     Optional<Pocket> findByIdAndAccountId(UUID id, UUID accountId);
 
+    /** Le client reste à vérifier sur le compte de la pocket. */
+    Optional<Pocket> findById(UUID id);
+
+    Optional<Pocket> findByLedgerAccountId(UUID ledgerAccountId);
+
     Pocket save(Pocket pocket);
 }

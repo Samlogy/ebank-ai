@@ -1,0 +1,18 @@
+package com.novabank.payments.domain;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface TransferRepository {
+
+    Transfer save(Transfer transfer);
+
+    Optional<Transfer> findByIdAndCustomerId(UUID id, UUID customerId);
+
+    /** Total des virements exécutés depuis {@code since}, hors mouvements avec les pockets. */
+    BigDecimal sumExecutedSince(UUID customerId, Instant since);
+
+    int expirePendingCreatedBefore(Instant limit);
+}

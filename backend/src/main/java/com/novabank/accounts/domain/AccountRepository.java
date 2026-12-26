@@ -4,12 +4,19 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Toute lecture passe par le client : un compte d'autrui est introuvable. */
+/** Pour l'API client, lire par {@code customerId} : un compte d'autrui est introuvable. */
 public interface AccountRepository {
 
     List<Account> findByCustomerIdOrderByOpenedAt(UUID customerId);
 
     Optional<Account> findByIdAndCustomerId(UUID id, UUID customerId);
+
+    /** Réservé aux virements : c'est le seul accès au compte d'un autre client. */
+    Optional<Account> findByIbanAndStatusNot(String iban, AccountStatus excluded);
+
+    Optional<Account> findByLedgerAccountId(UUID ledgerAccountId);
+
+    Optional<Account> findById(UUID id);
 
     long countByCustomerIdAndTypeAndStatusNot(UUID customerId, AccountType type, AccountStatus excluded);
 
