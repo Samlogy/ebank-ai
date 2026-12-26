@@ -120,9 +120,8 @@ Les frontières sont vérifiées par ArchUnit et Spring Modulith : le build éch
 ```mermaid
 flowchart LR
     customers -- CustomerRegistered --> accounts
-    accounts -- AccountOpened --> ledger
     payments -- "écritures" --> ledger
-    accounts -- "soldes" --> ledger
+    accounts -- "ouverture, soldes" --> ledger
     payments -- TransferExecuted --> notifications
     payments -- TransferExecuted --> analytics
     payments -- TransferExecuted --> ai
