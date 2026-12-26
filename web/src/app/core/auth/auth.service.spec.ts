@@ -104,11 +104,11 @@ describe('AuthService', () => {
     expect(goTo).not.toHaveBeenCalled();
   });
 
-  it('should redirect to login when another call answers 401', () => {
+  it.each([null, { code: 'UNAUTHENTICATED' }])('should redirect to login on 401 %o', (body) => {
     TestBed.inject(HttpClient)
       .get('/api/v1/accounts')
       .subscribe({ error: () => undefined });
-    backend.expectOne('/api/v1/accounts').flush(null, { status: 401, statusText: 'Unauthorized' });
+    backend.expectOne('/api/v1/accounts').flush(body, { status: 401, statusText: 'Unauthorized' });
     expect(goTo).toHaveBeenCalledWith('/oauth2/authorization/keycloak');
   });
 });

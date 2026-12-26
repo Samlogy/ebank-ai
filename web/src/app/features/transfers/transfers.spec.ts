@@ -17,7 +17,7 @@ const checking: Account = {
   id: 'a1',
   type: 'CHECKING',
   label: 'Quotidien',
-  ibanMasked: 'FR76 ***',
+  ibanMasked: 'FR76 **** **** **** **** ***0 189',
   bic: 'NOVAFRPPXXX',
   currency: 'EUR',
   status: 'ACTIVE',
@@ -32,6 +32,7 @@ const savings: Account = {
   id: 'a2',
   type: 'SAVINGS',
   label: 'Projet',
+  ibanMasked: 'FR76 **** **** **** **** ***0 286',
   pockets: [],
 };
 const executed: Transfer = {
@@ -141,9 +142,9 @@ describe('TransferNew', () => {
     );
     expect(options).toEqual([
       'Choisir…',
-      'Quotidien (1 000,50 €)',
-      'Quotidien › Vacances (250,00 €)',
-      'Projet (1 000,50 €)',
+      'Quotidien …0189 (1 000,50 €)',
+      'Quotidien …0189 › Vacances (250,00 €)',
+      'Projet …0286 (1 000,50 €)',
     ]);
   });
 
@@ -195,9 +196,12 @@ describe('TransferNew', () => {
       expect(text('[role=alert]')).toContain('vous ne serez pas débité deux fois');
     }
     await click('Modifier');
+    await fill('transfer-amount', '20');
     await click('Continuer');
+    expect(text('dl')).toContain('20,00 €');
     await click('Confirmer le virement');
     const last = backend.expectOne(URL);
+    expect(last.request.body).toMatchObject({ amount: eur('20') });
     keys.push(last.request.headers.get('Idempotency-Key'));
     last.flush(executed);
     await settle();
@@ -225,13 +229,47 @@ describe('TransferNew', () => {
     ['DAILY_LIMIT_EXCEEDED', 'plafond'],
     ['BENEFICIARY_NOT_FOUND', 'Aucun compte NovaBank'],
     ['ACCOUNT_NOT_ACTIVE', "n'est plus actif"],
-    ['IDEMPOTENCY_KEY_REUSED', 'Vérifiez vos comptes'],
-  ])('AC14 should explain the refusal %s', async (code, message) => {
+    ['VALIDATION_ERROR', "Rien n'a été débité", 400],
+    ['CUSTOMER_NOT_ACTIVE', "n'est pas actif", 403],
+  ])('AC14 should explain the refusal %s', async (code, message, status = 422) => {
     await reviewIbanTransfer();
     await click('Confirmer le virement');
-    await answer(URL, { code }, 422);
+    await answer(URL, { code }, status);
     expect(text('[role=alert]')).toContain(message);
+    expect(text('[role=alert]')).not.toContain('Réessayez');
     expect(button('Modifier')?.disabled).toBe(false);
+  });
+
+  it('AC14 should start over with a new key when the first request may have passed', async () => {
+    await reviewIbanTransfer();
+    await click('Confirmer le virement');
+    const first = backend.expectOne(URL);
+    first.flush({ code: 'IDEMPOTENCY_KEY_REUSED' }, { status: 422, statusText: 'x' });
+    await settle();
+    expect(text('[role=alert]')).toContain('Vérifiez vos comptes');
+    expect(button('Confirmer le virement')).toBeUndefined();
+
+    await click('Nouveau virement');
+    await answer('/api/v1/accounts', [checking]);
+    expect(text('h1')).toBe('Faire un virement');
+    expect(page.querySelector<HTMLInputElement>('#transfer-amount')?.value).toBe('');
+    await reviewIbanTransfer();
+    await click('Confirmer le virement');
+    const second = backend.expectOne(URL);
+    expect(second.request.headers.get('Idempotency-Key')).not.toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+    second.flush(executed);
+    await settle();
+  });
+
+  it('should not pull the customer back after leaving the page', async () => {
+    await reviewIbanTransfer();
+    await click('Confirmer le virement');
+    fixture.destroy();
+    backend.expectOne(URL).flush(executed);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -258,12 +296,14 @@ describe('TransferNew', () => {
   });
 
   it('should explain every invalid field without leaving the form', async () => {
-    await fill('transfer-iban', 'DE89 3704');
+    await fill('transfer-iban', IBAN.replace('0189', '0198'));
     await fill('transfer-amount', '1,005');
+    await fill('transfer-label', 'Loyer\tjanvier');
     await click('Continuer');
     expect(text('#transfer-source-error')).toContain('Choisissez');
     expect(text('#transfer-iban-error')).toContain('IBAN français');
     expect(text('#transfer-amount-error')).toContain('2 décimales');
+    expect(text('#transfer-label-error')).toContain('tabulations');
     expect(document.activeElement?.id).toBe('transfer-source');
     expect(text('h1')).toBe('Faire un virement');
   });
@@ -323,6 +363,7 @@ describe('TransferDetail', () => {
     expect(button('Confirmer le virement')?.disabled).toBe(true);
     await answer(`${URL}/t1/confirm`, executed);
     expect(text('h1')).toBe('Virement exécuté');
+    expect(document.activeElement).toBe(page.querySelector('h1'));
   });
 
   it('AC14 should ask for the OTP again when it is still missing', async () => {
@@ -330,6 +371,16 @@ describe('TransferDetail', () => {
     await click('Confirmer le virement');
     await answer(`${URL}/t1/confirm`, stepUp, 401);
     expect(goTo).toHaveBeenCalledExactlyOnceWith(STEP_UP_URL);
+    // Utilisable si le client revient de Keycloak avec « Précédent ».
+    expect(button('Confirmer le virement')?.disabled).toBe(false);
+  });
+
+  it('should show the new status when the transfer expires during the confirmation', async () => {
+    await answer(`${URL}/t1`, pending);
+    await click('Confirmer le virement');
+    await answer(`${URL}/t1/confirm`, { code: 'CONCURRENT_UPDATE' }, 409);
+    await answer(`${URL}/t1`, { ...pending, status: 'EXPIRED' });
+    expect(text('h1')).toBe('Virement expiré');
   });
 
   it('AC14 should retry a failed confirmation with the same idempotency key', async () => {

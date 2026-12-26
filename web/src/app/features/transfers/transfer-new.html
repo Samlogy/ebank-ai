@@ -26,10 +26,15 @@
       <dd>{{ request.label }}</dd>
     }
   </dl>
-  <button type="button" [disabled]="sending()" (click)="send(request)">
-    Confirmer le virement
-  </button>
-  <button type="button" [disabled]="sending()" (click)="edit()">Modifier</button>
+  @if (keyReused()) {
+    <a routerLink="/accounts">Vérifier mes comptes</a>
+    <button type="button" (click)="startOver()">Nouveau virement</button>
+  } @else {
+    <button type="button" [disabled]="sending()" (click)="send(request)">
+      Confirmer le virement
+    </button>
+    <button type="button" [disabled]="sending()" (click)="edit()">Modifier</button>
+  }
 } @else if (endpoints().length === 0) {
   <p>Aucun compte actif ne permet de faire un virement.</p>
 } @else {

@@ -3,7 +3,7 @@
 }
 
 @if (notFound()) {
-  <h1>Virement introuvable</h1>
+  <h1 #title tabindex="-1">Virement introuvable</h1>
 } @else if (denied()) {
   <p role="alert">{{ denied() }}</p>
 } @else if (transfer.error()) {
@@ -11,22 +11,18 @@
   <button type="button" (click)="transfer.reload()">Réessayer</button>
 } @else if (transfer.hasValue()) {
   @let details = transfer.value();
-  <div role="status">
-    <h1>{{ titles[details.status] }}</h1>
-    @switch (details.status) {
-      @case ('REJECTED') {
-        <p>{{ reason(details.rejectionCode) }} Aucun montant n'a été débité.</p>
-      }
-      @case ('EXPIRED') {
-        <p>Il n'a pas été confirmé à temps. Aucun montant n'a été débité.</p>
-      }
-      @case ('PENDING_SCA') {
-        <p>
-          Un code OTP est nécessaire pour ce montant. Rien n'est débité avant votre confirmation.
-        </p>
-      }
+  <h1 #title tabindex="-1">{{ titles[details.status] }}</h1>
+  @switch (details.status) {
+    @case ('REJECTED') {
+      <p>{{ reason(details.rejectionCode) }} Aucun montant n'a été débité.</p>
     }
-  </div>
+    @case ('EXPIRED') {
+      <p>Il n'a pas été confirmé à temps. Aucun montant n'a été débité.</p>
+    }
+    @case ('PENDING_SCA') {
+      <p>Vérifiez-le, puis confirmez-le. Rien n'est débité avant votre confirmation.</p>
+    }
+  }
   <dl class="card">
     <dt>Vers</dt>
     <dd>{{ details.targetName }}</dd>

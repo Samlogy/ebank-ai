@@ -1,5 +1,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { problemOf } from '../../core/api/problem-detail';
@@ -7,7 +16,7 @@ import { STEP_UP_REQUIRED } from '../../core/auth/auth.interceptor';
 import { BrowserNavigation, stepUpUrl } from '../../core/auth/browser-navigation';
 import { MoneyPipe } from '../../shared/money.pipe';
 import { accessDenied } from '../accounts/accounts.service';
-import { Transfer, refusalMessage } from './transfer';
+import { Transfer, refusalMessage, refusalOf } from './transfer';
 import { TransfersService } from './transfers.service';
 
 const TITLES: Record<Transfer['status'], string> = {
@@ -16,6 +25,9 @@ const TITLES: Record<Transfer['status'], string> = {
   EXPIRED: 'Virement expiré',
   PENDING_SCA: 'Confirmez votre virement',
 };
+
+const UNKNOWN_OUTCOME =
+  'La réponse de la banque ne nous est pas parvenue. Vous pouvez réessayer : vous ne serez pas débité deux fois.';
 
 /** Résultat d'un virement. C'est aussi la page de retour après la saisie d'un code OTP. */
 @Component({
@@ -27,6 +39,7 @@ const TITLES: Record<Transfer['status'], string> = {
 export class TransferDetail {
   private readonly transfers = inject(TransfersService);
   private readonly navigation = inject(BrowserNavigation);
+  private readonly title = viewChild<ElementRef<HTMLElement>>('title');
 
   /** Paramètre `:id` de la route. */
   readonly id = input.required<string>();
@@ -45,6 +58,18 @@ export class TransferDetail {
   protected readonly confirming = signal(false);
   protected readonly failure = signal('');
 
+  private readonly status = computed(() =>
+    this.transfer.hasValue() ? this.transfer.value().status : undefined,
+  );
+
+  constructor() {
+    // Au chargement puis à chaque résultat : le bouton cliqué disparaît, et un lecteur d'écran lit le titre.
+    afterRenderEffect(() => {
+      this.status();
+      this.title()?.nativeElement.focus();
+    });
+  }
+
   protected reason(code: string | null): string {
     return refusalMessage(code) ?? 'La banque a refusé ce virement.';
   }
@@ -56,14 +81,17 @@ export class TransferDetail {
       const { id, key } = this.idempotencyKey();
       this.transfer.set(await firstValueFrom(this.transfers.confirm(id, key)));
     } catch (error: unknown) {
-      if (problemOf(error)?.code === STEP_UP_REQUIRED) {
+      const code = problemOf(error)?.code;
+      if (code === STEP_UP_REQUIRED) {
         this.navigation.goTo(stepUpUrl(`/transfers/${this.id()}`));
-        return;
+      } else if (code === 'CONCURRENT_UPDATE') {
+        // Il vient d'expirer : la page rechargée le dira.
+        this.transfer.reload();
+      } else {
+        this.failure.set(refusalOf(error) ?? UNKNOWN_OUTCOME);
       }
-      this.failure.set(
-        'La confirmation a échoué. Vous pouvez réessayer : vous ne serez pas débité deux fois.',
-      );
+    } finally {
+      this.confirming.set(false);
     }
-    this.confirming.set(false);
   }
 }

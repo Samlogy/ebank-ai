@@ -25,9 +25,12 @@ export const EMPTY_TRANSFER: TransferFormModel = {
 export function transferRules(path: SchemaPathTree<TransferFormModel>): void {
   required(path.source, { message: 'Choisissez le compte à débiter.' });
   validate(path.iban, ({ value, valueOf }) =>
-    valueOf(path.targetType) !== 'IBAN' || /^FR\d{2}[0-9A-Z]{23}$/.test(normalizeIban(value()))
+    valueOf(path.targetType) !== 'IBAN' || isFrenchIban(normalizeIban(value()))
       ? undefined
-      : { kind: 'iban', message: 'Saisissez un IBAN français : FR suivi de 25 caractères.' },
+      : {
+          kind: 'iban',
+          message: 'IBAN français invalide : vérifiez les 27 caractères, qui commencent par FR.',
+        },
   );
   validate(path.own, ({ value, valueOf }) => {
     if (valueOf(path.targetType) !== 'OWN') {
@@ -43,10 +46,23 @@ export function transferRules(path: SchemaPathTree<TransferFormModel>): void {
   required(path.amount, { message: AMOUNT_MESSAGE });
   pattern(path.amount, AMOUNT_PATTERN, { message: AMOUNT_MESSAGE });
   maxLength(path.label, 140, { message: '140 caractères au maximum.' });
+  // Une tabulation, par exemple, collée depuis un tableur : la banque la refuse.
+  pattern(path.label, /^\P{Cc}*$/u, { message: 'Retirez les tabulations du libellé.' });
 }
 
 export function normalizeIban(iban: string): string {
   return iban.replace(/\s/g, '').toUpperCase();
+}
+
+/** Contrôle aussi la clé (modulo 97), qui détecte les fautes de frappe. */
+function isFrenchIban(iban: string): boolean {
+  if (!/^FR\d{2}[0-9A-Z]{23}$/.test(iban)) {
+    return false;
+  }
+  const digits = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, (letter) =>
+    parseInt(letter, 36).toString(),
+  );
+  return BigInt(digits) % 97n === 1n;
 }
 
 /** À appeler avec un formulaire valide. `null` si un compte choisi n'est plus proposé. */
