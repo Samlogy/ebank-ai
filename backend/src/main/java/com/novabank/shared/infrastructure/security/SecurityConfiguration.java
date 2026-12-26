@@ -14,7 +14,6 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -62,6 +61,7 @@ class SecurityConfiguration {
     @Order(2)
     SecurityFilterChain bff(HttpSecurity http, ClientRegistrationRepository registrations, WebProperties web)
             throws Exception {
+        StepUpLogin stepUp = new StepUpLogin(registrations, web.baseUrl());
         return http
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
@@ -74,7 +74,8 @@ class SecurityConfiguration {
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 .oauth2Login(login -> login
                         .loginPage(LOGIN_URL)
-                        .successHandler(new SimpleUrlAuthenticationSuccessHandler(web.baseUrl() + "/dashboard"))
+                        .authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(stepUp))
+                        .successHandler(stepUp)
                         .failureUrl(web.baseUrl() + "/?error=login"))
                 .logout(logout -> logout.logoutSuccessHandler(keycloakLogout(registrations, web)))
                 .exceptionHandling(handling -> handling

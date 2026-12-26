@@ -2,6 +2,7 @@ package com.novabank;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
@@ -114,6 +115,16 @@ class SecurityIntegrationTest {
                 .andExpect(header().string(HttpHeaders.LOCATION, containsString("code_challenge_method=S256")))
                 .andExpect(cookie().httpOnly("SESSION", true))
                 .andExpect(cookie().sameSite("SESSION", "Lax"));
+    }
+
+    /** SPEC-004 AC-10. */
+    @Test
+    void shouldAskKeycloakForAnOtpOnlyOnStepUp() throws Exception {
+        mvc.perform(get("/oauth2/authorization/keycloak?step_up=true&return_to=/transfers/42"))
+                .andExpect(header().string(HttpHeaders.LOCATION, containsString("acr_values=otp")))
+                .andExpect(header().string(HttpHeaders.LOCATION, containsString("code_challenge_method=S256")));
+        mvc.perform(get("/oauth2/authorization/keycloak"))
+                .andExpect(header().string(HttpHeaders.LOCATION, not(containsString("acr_values"))));
     }
 
     @Test

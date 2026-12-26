@@ -12,8 +12,18 @@ public final class TestUsers {
 
     /** Session web d'Alice Martin, avec un sujet Keycloak propre à chaque test. */
     public static RequestPostProcessor customer(String subject) {
+        return session(subject, "password");
+    }
+
+    /** Même session, après la saisie d'un code OTP. */
+    public static RequestPostProcessor strongCustomer(String subject) {
+        return session(subject, "otp");
+    }
+
+    private static RequestPostProcessor session(String subject, String acr) {
         return oidcLogin().idToken(token -> token.subject(subject).claim("preferred_username", "alice")
-                        .claim("email", "alice@example.test").claim("given_name", "Alice").claim("family_name", "Martin"))
+                        .claim("email", "alice@example.test").claim("given_name", "Alice").claim("family_name", "Martin")
+                        .claim("acr", acr))
                 .authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"));
     }
 }
