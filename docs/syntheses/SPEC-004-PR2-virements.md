@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| PR | SPEC-004 (2/3), vers `develop` |
+| PR | [#13](https://github.com/Samlogy/ebank-ai/pull/13), vers `develop` |
 | Spec | [SPEC-004](../specs/SPEC-004-ledger-transfers.md), il reste les pages web (PR 3) |
 | ADR lié | [0012](../adr/0012-pessimistic-ledger-locking.md) (verrouillage du ledger) |
 
