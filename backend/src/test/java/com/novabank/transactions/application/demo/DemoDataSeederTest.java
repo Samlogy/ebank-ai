@@ -76,6 +76,10 @@ class DemoDataSeederTest {
         long entries = count("ledger.journal_entry");
         assertThat(entries).isEqualTo(DemoHistory.until(Instant.parse("2026-12-20T12:00:00Z")).size());
         assertThat(count("ledger.journal_entry where reference_type <> 'DEMO'")).isZero();
+        // Antidatées dans le ledger, mais l'audit garde le moment réel.
+        await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> assertThat(count("audit.audit_event "
+                + "where type = 'LedgerEntryPosted' and occurred_at < now() - interval '5 days' "
+                + "and (payload->>'recordedAt')::timestamptz > now() - interval '1 hour'")).isPositive());
         // Chaque écriture passée par LedgerCommands est auditée, et les soldes suivent.
         await().atMost(Duration.ofSeconds(60)).untilAsserted(() ->
                 assertThat(count("audit.audit_event where type = 'LedgerEntryPosted'")).isEqualTo(entries));

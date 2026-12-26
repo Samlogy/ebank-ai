@@ -42,7 +42,8 @@ final class DemoHistory {
         ZonedDateTime end = until.atZone(PARIS);
         ZonedDateTime start = end.minusMonths(12);
         List<DemoOperation> operations = new ArrayList<>();
-        for (YearMonth month = YearMonth.from(start); !month.isAfter(YearMonth.from(end)); month = month.plusMonths(1)) {
+        YearMonth last = YearMonth.from(end);
+        for (YearMonth month = YearMonth.from(start); !month.isAfter(last); month = month.plusMonths(1)) {
             for (DemoPerson person : DemoPerson.ALL) {
                 addMonth(operations, person, month);
             }
@@ -74,12 +75,13 @@ final class DemoHistory {
             operations.add(card(person, at(month, subscription.day(), 9, 0), subscription.amount(),
                     subscription.label(), subscription.merchant()));
         }
-        int count = CARD_PAYMENTS - person.subscriptions().size() + random.nextInt(-CARD_VARIATION, CARD_VARIATION + 1);
+        int count = CARD_PAYMENTS - person.subscriptions().size()
+                + between(random, -CARD_VARIATION, CARD_VARIATION + 1);
         for (int i = 0; i < count; i++) {
             DemoMerchant merchant = pick(random);
-            Instant at = at(month, random.nextInt(1, month.lengthOfMonth() + 1), random.nextInt(8, 22),
+            Instant at = at(month, between(random, 1, month.lengthOfMonth() + 1), between(random, 8, 22),
                     random.nextInt(60));
-            operations.add(card(person, at, random.nextInt(merchant.min(), merchant.max() + 1), merchant.label(),
+            operations.add(card(person, at, between(random, merchant.min(), merchant.max() + 1), merchant.label(),
                     merchant.name()));
         }
     }
@@ -87,12 +89,12 @@ final class DemoHistory {
     /** Un ou deux virements par mois, dans un sens ou dans l'autre. */
     private static void addSharedExpenses(List<DemoOperation> operations, YearMonth month) {
         Random random = random(month, DemoPerson.ALL.size());
-        int count = random.nextInt(1, 3);
+        int count = between(random, 1, 3);
         for (int i = 0; i < count; i++) {
             boolean fromAlice = random.nextBoolean();
-            operations.add(new DemoOperation(at(month, random.nextInt(1, 28), random.nextInt(9, 21), random.nextInt(60)),
-                    JournalEntryType.TRANSFER, fromAlice ? Party.ALICE : Party.BOB, fromAlice ? Party.BOB : Party.ALICE,
-                    euros(100L * random.nextInt(10, 60)),
+            Instant at = at(month, between(random, 1, 28), between(random, 9, 21), random.nextInt(60));
+            operations.add(new DemoOperation(at, JournalEntryType.TRANSFER, fromAlice ? Party.ALICE : Party.BOB,
+                    fromAlice ? Party.BOB : Party.ALICE, euros(100L * between(random, 10, 60)),
                     SHARED_EXPENSES.get(random.nextInt(SHARED_EXPENSES.size())), Map.of()));
         }
     }
@@ -116,6 +118,11 @@ final class DemoHistory {
     /** {@code Random} donne des débuts de suite voisins pour des graines voisines : la multiplication les éloigne. */
     private static Random random(YearMonth month, int stream) {
         return new Random(SEED ^ ((month.getYear() * 12L + month.getMonthValue()) * 10 + stream) * 0x9E3779B97F4A7C15L);
+    }
+
+    /** Borne haute exclue. Le JDK garantit la suite de {@code nextInt(borne)}, pas celle de {@code nextInt(a, b)}. */
+    private static int between(Random random, int from, int to) {
+        return from + random.nextInt(to - from);
     }
 
     private static Instant at(YearMonth month, int day, int hour, int minute) {

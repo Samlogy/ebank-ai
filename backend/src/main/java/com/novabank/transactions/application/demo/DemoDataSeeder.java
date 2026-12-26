@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Crée Alice, Bob et 12 mois d'historique dans une base sans client.
- * Crée de l'argent : deux conditions, le profil {@code dev} et la propriété, l'empêchent de tourner ailleurs.
+ * Crée de l'argent : ne jamais activer le profil {@code dev} sur un environnement partagé.
  */
 @Component
 @Profile("dev")

@@ -69,6 +69,20 @@ class DemoHistoryTest {
         assertThat(in(history, YearMonth.of(2026, 7))).isNotEqualTo(in(history, YearMonth.of(2026, 6)));
     }
 
+    /** Les evals citent ces données : si ce test échoue, tous les mois ont changé, et leurs réponses attendues aussi. */
+    @Test
+    void shouldKeepTheReferenceMonth() {
+        List<DemoOperation> june = in(history, YearMonth.of(2026, 6));
+        assertThat(june).hasSize(130);
+        assertThat(june.stream().map(operation -> operation.amount().amount()).reduce(BigDecimal.ZERO, BigDecimal::add))
+                .isEqualByComparingTo("10003.10");
+        assertThat(june.stream().limit(3).map(operation -> operation.at() + " " + operation.label() + " "
+                + operation.amount().amount())).containsExactly(
+                        "2026-06-01T06:10:00Z CB AMAZON PAYMENTS LUXEMBOURG 22.14",
+                        "2026-06-01T10:02:00Z CB BOULANGERIE MOULIN PARIS 5.58",
+                        "2026-06-01T10:20:00Z CB BIG FERNAND PARIS 9 15.66");
+    }
+
     /** Le ledger refuserait un solde négatif, et le backend ne démarrerait pas ce jour-là. */
     @Test
     void shouldNeverOverdrawWhateverTheDay() {

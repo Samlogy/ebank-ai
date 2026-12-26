@@ -72,6 +72,15 @@ class ArchitectureTest {
                 : new String[] {base + ".api..", base + ".infrastructure.."};
     }
 
+    /** Elles acceptent n'importe quel client : ni un endpoint ni un outil IA ne doit s'en servir (CLAUDE.md §4.9). */
+    @Test
+    void onlyDemoDataShouldActForAnyCustomer() {
+        noClasses().that().resideOutsideOfPackages(ROOT + ".transactions.application.demo..", ROOT + ".customers..",
+                        ROOT + ".accounts..")
+                .should().dependOnClassesThat().haveNameMatching(".*\\.(CustomerRegistration|AccountOpening)")
+                .check(CLASSES);
+    }
+
     @Test
     void modulesShouldBeFreeOfCycles() {
         slices().matching(ROOT + ".(*)..").should().beFreeOfCycles().check(CLASSES);

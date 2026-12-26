@@ -3,6 +3,7 @@ package com.novabank.accounts.application;
 import com.novabank.accounts.api.AccountDirectory;
 import com.novabank.accounts.api.AccountOpening;
 import com.novabank.accounts.api.PayableAccount;
+import com.novabank.accounts.domain.AccountStatus;
 import com.novabank.accounts.domain.AccountType;
 import com.novabank.shared.api.Money;
 import java.util.UUID;
@@ -27,7 +28,8 @@ class AccountOpeningService implements AccountOpening {
     public PayableAccount openCheckingAccount(UUID customerId) {
         accounts.openCheckingAccount(customerId);
         return accounts.list(customerId).stream().map(AccountView::account)
-                .filter(account -> account.type() == AccountType.CHECKING).findFirst()
+                .filter(account -> account.type() == AccountType.CHECKING && account.status() != AccountStatus.CLOSED)
+                .findFirst()
                 .map(account -> directory.ownAccount(customerId, account.id())).orElseThrow();
     }
 
