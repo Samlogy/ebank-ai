@@ -5,6 +5,9 @@ Il est importé au démarrage du conteneur (`--import-realm`).
 
 Le realm n'est importé que s'il n'existe pas encore : modifier le fichier ou `EBANK_BFF_CLIENT_SECRET` ne met pas à jour un realm déjà créé.
 
+Les identifiants (`id`) d'`alice` et `bob` sont fixes : les données de démonstration du backend les utilisent pour créer leur historique avant leur première connexion.
+Sur un realm créé avant SPEC-005, ils sont différents : recréer la base locale.
+
 > ⚠️ L'export ci-dessous remplace `${EBANK_BFF_CLIENT_SECRET}` par le vrai secret : rétablir la variable avant de commiter.
 
 ## Authentification forte (step-up)

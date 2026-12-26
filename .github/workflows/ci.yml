@@ -22,7 +22,7 @@ jobs:
         id: filter
         with:
           filters: |
-            backend: ['backend/**', '.github/workflows/**']
+            backend: ['backend/**', 'infra/keycloak/**', '.github/workflows/**']
             web:     ['web/**', '.github/workflows/**']
 
   backend:

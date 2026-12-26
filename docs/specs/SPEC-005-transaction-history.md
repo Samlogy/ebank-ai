@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Statut | In Progress |
+| Statut | In Review |
 | Module(s) | `transactions` (nouveau module de lecture), `ledger` (publication d'événement) |
 | Phase / semaine | Phase 1 / S3 |
 | Implémenté par | Claude |
@@ -26,7 +26,7 @@ Un **générateur de données** (profil `dev`) crée 12 mois d'historique réali
 - [x] **AC-4** — Given `from > to` ou une période > 24 mois, Then `400`.
 - [x] **AC-5** — Given une transaction d'un autre client, When `GET /api/v1/transactions/{id}`, Then `404`.
 - [x] **AC-6** — Given des filtres, When `GET /api/v1/transactions/export.csv`, Then un CSV (séparateur `;`, UTF-8 avec BOM, montants au format `1234,56`) est **streamé** (pas chargé en mémoire), max 10 000 lignes.
-- [ ] **AC-7** — Given le profil `dev` et une base vide, When le backend démarre avec `ebank.seed.enabled=true`, Then `alice` et `bob` ont 12 mois d'historique : salaire mensuel, loyer, ~60 paiements carte/mois chez ~40 commerçants réalistes, quelques virements entre eux et vers leurs pockets. Toutes les écritures passent par `LedgerCommands` (jamais d'insert direct).
+- [x] **AC-7** — Given le profil `dev` et une base vide, When le backend démarre avec `ebank.seed.enabled=true`, Then `alice` et `bob` ont 12 mois d'historique : salaire mensuel, loyer, ~60 paiements carte/mois chez ~40 commerçants réalistes, quelques virements entre eux et vers leurs pockets. Toutes les écritures passent par `LedgerCommands` (jamais d'insert direct).
 - [x] **AC-8** — Given 100 000 lignes en base, When une recherche filtrée paginée est faite, Then elle répond en < 150 ms (index vérifiés avec `EXPLAIN`).
 - [x] **AC-9** — Web : page `/transactions` avec filtres (synchronisés dans l'URL), liste groupée par jour, défilement infini, détail en panneau latéral, bouton export.
 
@@ -97,6 +97,9 @@ Contraintes / index : `UNIQUE(ledger_entry_id, ledger_account_id)` (idempotence)
 - La contrepartie est résolue via `accounts.api` (propriétaire du compte ledger opposé) ou via les métadonnées de l'écriture (commerçant pour un paiement carte). Si un ledger account n'appartient à aucun client (compte interne de la banque), pas de ligne.
 - Curseur : encodage Base64 opaque de `(booked_at, id)` — pas d'offset.
 - Le générateur de seed crée les comptes ledger internes `BANK_MERCHANT_SETTLEMENT` et `BANK_PAYROLL` (contreparties).
+- **Base vide** : aucun client. Sinon le générateur ne fait rien. Tout est créé dans une seule transaction.
+- **Identité** : `alice` et `bob` ont un identifiant fixe dans le realm Keycloak. Le générateur crée leur profil avant leur première connexion.
+- **Écriture antidatée** : `NewJournalEntry.occurredAt`, vide pour maintenant, jamais dans le futur. Réservée à la reprise d'un historique. Une annulation a toujours la date du jour. L'audit garde aussi le moment réel de l'enregistrement (`recordedAt`).
 - La recherche `q` utilise `plainto_tsquery('french', q)` + `pg_trgm` pour les noms de commerçants. Elle trouve les mots accordés et les morceaux de mots, mais pas un mot tapé sans ses accents.
 - **Dates** : `from` et `to` sont des jours à Paris, `to` inclus. Sans `to`, la période de 24 mois se compte jusqu'à aujourd'hui.
 - **Contrepartie** : pour un autre client, prénom et nom du titulaire et IBAN masqué, jamais le libellé de son compte. Pour ses propres comptes, leur libellé. Sans nom connu : « Client NovaBank », jamais l'identifiant de connexion. Plusieurs clients en face : « Plusieurs comptes ». Pour un compte interne sans métadonnée : `NovaBank`. Les noms sont ceux du jour de l'opération.
@@ -124,4 +127,4 @@ Catégorisation (SPEC-015), relevés PDF (phase 3), recherche sémantique.
 
 ## 11. Notes pour l'implémentation
 - Ajouter `transactions` à la liste des modules de `CLAUDE.md` §3 (déjà fait dans le kit).
-- La seed doit être **déterministe** (graine `Random` fixe) pour que les evals soient reproductibles.
+- La seed doit être **déterministe** (graine `Random` fixe) pour que les evals soient reproductibles : un mois donné contient toujours les mêmes opérations. Fixer aussi `ebank.seed.until` (ex. `2026-12-20T12:00:00Z`) pour obtenir exactement la même période. Les identifiants (comptes, opérations) et les IBAN changent à chaque création : ne pas les citer dans les evals.

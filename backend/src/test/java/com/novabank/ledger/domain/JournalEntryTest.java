@@ -7,6 +7,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.novabank.ledger.api.LedgerOwnerType;
 import com.novabank.shared.api.CurrencyMismatchException;
 import com.novabank.shared.api.Money;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Currency;
 import java.util.List;
@@ -56,6 +58,27 @@ class JournalEntryTest {
     void shouldReserveTheReversalType() {
         assertThatIllegalArgumentException().isThrownBy(() -> JournalEntry.of("REVERSAL", "TRANSFER",
                 UUID.randomUUID(), null, List.of(move(bank, "-1"), move(customer, "1"))));
+    }
+
+    @Test
+    void shouldAcceptAPastDateButNotAFutureOne() {
+        List<Movement> movements = List.of(move(bank, "-1"), move(customer, "1"));
+        Instant past = Instant.parse("2026-01-15T10:30:00.123456789Z");
+        assertThat(JournalEntry.of("OTHER", "TEST", UUID.randomUUID(), null, movements, past).occurredAt())
+                .isEqualTo(Instant.parse("2026-01-15T10:30:00.123456Z"));
+
+        assertThatIllegalArgumentException().isThrownBy(() -> JournalEntry.of("OTHER", "TEST", UUID.randomUUID(), null,
+                movements, Instant.now().plusSeconds(60)));
+    }
+
+    @Test
+    void shouldDateAnEntryAndItsReversalOfNow() {
+        Instant before = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        JournalEntry old = JournalEntry.of("OTHER", "TEST", UUID.randomUUID(), null,
+                List.of(move(bank, "-1"), move(customer, "1")), Instant.parse("2026-01-15T10:30:00Z"));
+        assertThat(entry(move(bank, "-1"), move(customer, "1")).occurredAt()).isBetween(before, Instant.now());
+        // L'annulation d'une opération ancienne a lieu aujourd'hui.
+        assertThat(old.reverse().occurredAt()).isBetween(before, Instant.now());
     }
 
     @Test

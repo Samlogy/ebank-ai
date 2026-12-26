@@ -1,0 +1,5 @@
+# Données de démonstration : 12 mois d'historique pour alice et bob, si la base ne contient aucun client.
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+ebank:
+  seed:
+    enabled: true
