@@ -1,5 +1,6 @@
 package com.novabank.accounts.domain;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,7 +17,11 @@ public interface AccountRepository {
 
     Optional<Account> findByLedgerAccountId(UUID ledgerAccountId);
 
+    List<Account> findByLedgerAccountIdIn(Collection<UUID> ledgerAccountIds);
+
     Optional<Account> findById(UUID id);
+
+    List<Account> findByIdIn(Collection<UUID> ids);
 
     long countByCustomerIdAndTypeAndStatusNot(UUID customerId, AccountType type, AccountStatus excluded);
 

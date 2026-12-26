@@ -1,6 +1,7 @@
 package com.novabank.accounts.application;
 
 import com.novabank.accounts.api.AccountDirectory;
+import com.novabank.accounts.api.LedgerAccountOwner;
 import com.novabank.accounts.api.PayableAccount;
 import com.novabank.accounts.domain.Account;
 import com.novabank.accounts.domain.AccountNotFoundException;
@@ -9,9 +10,15 @@ import com.novabank.accounts.domain.AccountStatus;
 import com.novabank.accounts.domain.Pocket;
 import com.novabank.accounts.domain.PocketException;
 import com.novabank.accounts.domain.PocketRepository;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -68,6 +75,25 @@ class AccountDirectoryService implements AccountDirectory {
     @Transactional(readOnly = true)
     public boolean canReceive(UUID ledgerAccountId) {
         return check(ledgerAccountId, account -> account.status() != AccountStatus.CLOSED);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, LedgerAccountOwner> ownersOf(Set<UUID> ledgerAccountIds) {
+        Map<UUID, LedgerAccountOwner> owners = new HashMap<>();
+        for (Account account : accounts.findByLedgerAccountIdIn(ledgerAccountIds)) {
+            owners.put(account.ledgerAccountId(), new LedgerAccountOwner(account.customerId(), account.id(), null,
+                    account.label(), account.iban().masked()));
+        }
+        List<Pocket> found = pockets.findByLedgerAccountIdIn(ledgerAccountIds);
+        Map<UUID, Account> parents = accounts.findByIdIn(found.stream().map(Pocket::accountId).toList()).stream()
+                .collect(Collectors.toMap(Account::id, Function.identity()));
+        for (Pocket pocket : found) {
+            Account parent = parents.get(pocket.accountId());
+            owners.put(pocket.ledgerAccountId(), new LedgerAccountOwner(parent.customerId(), parent.id(), pocket.id(),
+                    pocket.name(), parent.iban().masked()));
+        }
+        return owners;
     }
 
     /** Pour une pocket : elle doit être active, et son compte remplir la condition. */

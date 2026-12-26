@@ -20,6 +20,12 @@ public final class TestUsers {
         return session(subject, "otp");
     }
 
+    /** Employé sans profil client. */
+    public static RequestPostProcessor admin(String subject) {
+        return oidcLogin().idToken(token -> token.subject(subject).claim("preferred_username", "admin"))
+                .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    }
+
     private static RequestPostProcessor session(String subject, String acr) {
         return oidcLogin().idToken(token -> token.subject(subject).claim("preferred_username", "alice")
                         .claim("email", "alice@example.test").claim("given_name", "Alice").claim("family_name", "Martin")

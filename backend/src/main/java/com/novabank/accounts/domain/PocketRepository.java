@@ -16,5 +16,7 @@ public interface PocketRepository {
 
     Optional<Pocket> findByLedgerAccountId(UUID ledgerAccountId);
 
+    List<Pocket> findByLedgerAccountIdIn(Collection<UUID> ledgerAccountIds);
+
     Pocket save(Pocket pocket);
 }
