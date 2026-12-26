@@ -5,12 +5,9 @@
 | Statut | In Progress |
 | Module(s) | `ledger`, `payments` |
 | Phase / semaine | Phase 1 / S2 |
-| Implémenté par | **🧠 Humain** (domaine + use cases). Claude : migrations, controllers, tests, UI, revue |
+| Implémenté par | Claude, à la demande du développeur le 26/12/2026 (les zones 🧠 restent réservées pour les autres specs) |
 | Dépend de | SPEC-003 |
-| ADR liés | 0002 |
-
-> C'est le cœur bancaire. Écris toi-même `ledger/domain`, `ledger/application` et `payments/application`.
-> Demande à Claude d'écrire **d'abord les tests** à partir des critères ci-dessous, puis implémente jusqu'à ce qu'ils passent.
+| ADR liés | 0002, 0005 |
 
 ## 1. Contexte et objectif
 Tout mouvement d'argent est une **écriture comptable** (`JournalEntry`) composée d'au moins deux **postings**
@@ -25,10 +22,10 @@ avec un cycle de vie, qui produit une écriture quand il est exécuté.
 ## 3. Critères d'acceptation
 
 ### Ledger
-- [ ] **AC-1** — Given une écriture dont la somme des postings ≠ 0, When on la passe, Then exception de domaine, rien n'est persisté.
-- [ ] **AC-2** — Given un compte, When on demande son solde, Then il est égal à la somme de ses postings (vérifié par un test qui compare la projection `ledger_balance` au recalcul complet).
-- [ ] **AC-3** — Given une écriture passée, Then aucune opération ne peut la modifier ni la supprimer (pas de méthode, et un trigger qui refuse `UPDATE`, `DELETE` et `TRUNCATE` en base, comme pour `audit`).
-- [ ] **AC-4** — Given une écriture à annuler, When on l'extourne, Then une **nouvelle** écriture inverse liée (`reversal_of`) est créée.
+- [x] **AC-1** — Given une écriture dont la somme des postings ≠ 0, When on la passe, Then exception de domaine, rien n'est persisté.
+- [x] **AC-2** — Given un compte, When on demande son solde, Then il est égal à la somme de ses postings (vérifié par un test qui compare la projection `ledger_balance` au recalcul complet).
+- [x] **AC-3** — Given une écriture passée, Then aucune opération ne peut la modifier ni la supprimer (pas de méthode, et un trigger qui refuse `UPDATE`, `DELETE` et `TRUNCATE` en base, comme pour `audit`).
+- [x] **AC-4** — Given une écriture à annuler, When on l'extourne, Then une **nouvelle** écriture inverse liée (`reversal_of`) est créée.
 
 ### Virements
 - [ ] **AC-5** — Given un solde de 100 €, When `POST /api/v1/transfers` de 30 € vers un compte NovaBank valide, Then statut `EXECUTED`, solde source 70 €, solde cible +30 €, une seule écriture à 2 postings, événement `TransferExecuted`.
@@ -96,8 +93,10 @@ Schéma `payments` :
 - Plafond journalier : somme des virements `EXECUTED` sortants des dernières 24 h glissantes (hors mouvements vers ses propres pockets).
 
 - **Trigger et non `REVOKE`** : un superutilisateur (cas du poste local) ignore le `REVOKE`. Pour un propriétaire ordinaire, il bloque aussi l'insertion des postings, car la clé étrangère verrouille `journal_entry`, ce qui demande le droit `UPDATE`.
-- Codes d'erreur du ledger : `ENTRY_NOT_BALANCED`, `LEDGER_ACCOUNT_NOT_FOUND`, `INSUFFICIENT_FUNDS`, `ENTRY_NOT_FOUND`, `ENTRY_ALREADY_REVERSED`. Une écriture ne s'extourne qu'une fois.
-- Seul un compte `BANK_INTERNAL` peut être négatif.
+- Codes d'erreur du ledger : `ENTRY_NOT_BALANCED`, `LEDGER_ACCOUNT_NOT_FOUND`, `INSUFFICIENT_FUNDS`, `CURRENCY_MISMATCH`, `ENTRY_NOT_FOUND`, `ENTRY_ALREADY_REVERSED`. Une écriture ne s'extourne qu'une fois.
+- Seul un compte `BANK_INTERNAL` peut être négatif. Une extourne est donc refusée (`INSUFFICIENT_FUNDS`) si le bénéficiaire a déjà dépensé l'argent.
+- **Step-up (AC-10)** : la réponse est un `401`, dont le corps contient l'identifiant du virement `PENDING_SCA`, nécessaire pour le confirmer.
+- **Virements refusés** : un solde insuffisant donne `201` avec un virement `REJECTED` enregistré. Un plafond dépassé, un compte inactif ou un IBAN inconnu donnent `422`, sans virement enregistré.
 - L'audit d'une écriture ne contient ni `description` ni `metadata`, qui peuvent porter des données personnelles.
 
 ## 8. Exigences non fonctionnelles
@@ -112,4 +111,4 @@ Virements externes SEPA, virements programmés et récurrents, virement groupé 
 
 ## 11. Notes pour l'implémentation
 - Lis : *Accounting for Developers* (Modern Treasury), et le chapitre « Transactions » de *Designing Data-Intensive Applications*.
-- Écris un ADR sur ton choix de verrouillage avec les mesures du test de charge.
+- Choix du verrouillage et mesures : [ADR-0005](../adr/0005-pessimistic-ledger-locking.md).
