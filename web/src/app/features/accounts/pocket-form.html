@@ -1,0 +1,38 @@
+<form [formRoot]="form">
+  <h3>Nouvelle pocket</h3>
+  @let name = form.name();
+  @let nameInvalid = name.touched() && name.invalid();
+  <label for="pocket-name">Nom</label>
+  <input
+    id="pocket-name"
+    type="text"
+    autocomplete="off"
+    [formField]="form.name"
+    [attr.aria-invalid]="nameInvalid"
+    [attr.aria-describedby]="nameInvalid ? 'pocket-name-error' : null"
+  />
+  @if (nameInvalid) {
+    <p class="error" id="pocket-name-error">{{ name.errors()[0]?.message }}</p>
+  }
+
+  @let goal = form.goal();
+  @let goalInvalid = goal.touched() && goal.invalid();
+  <label for="pocket-goal">Objectif en euros (facultatif)</label>
+  <input
+    id="pocket-goal"
+    type="text"
+    inputmode="decimal"
+    autocomplete="off"
+    [formField]="form.goal"
+    [attr.aria-invalid]="goalInvalid"
+    [attr.aria-describedby]="goalInvalid ? 'pocket-goal-error' : null"
+  />
+  @if (goalInvalid) {
+    <p class="error" id="pocket-goal-error">{{ goal.errors()[0]?.message }}</p>
+  }
+
+  @if (failure()) {
+    <p role="alert">{{ failure() }}</p>
+  }
+  <button type="submit" [disabled]="form().submitting()">Créer la pocket</button>
+</form>

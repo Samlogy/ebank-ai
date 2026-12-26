@@ -1,0 +1,38 @@
+<h1>Mes comptes</h1>
+
+<p role="status">
+  @if (notice()) {
+    {{ notice() }}
+  } @else if (accounts.isLoading() && !accounts.hasValue()) {
+    Chargement de vos comptes…
+  }
+</p>
+@if (failure()) {
+  <p role="alert">{{ failure() }}</p>
+}
+
+@if (denied()) {
+  <p role="alert">{{ denied() }}</p>
+} @else if (accounts.error()) {
+  <p role="alert">Vos comptes n'ont pas pu être chargés.</p>
+  <button type="button" (click)="accounts.reload()">Réessayer</button>
+} @else if (accounts.hasValue()) {
+  <ul class="cards">
+    @for (account of accounts.value(); track account.id) {
+      <li class="card">
+        <a [routerLink]="['/accounts', account.id]">{{ account.label }}</a>
+        <span>{{ typeLabels[account.type] }}</span>
+        <strong>{{ account.totalBalance | money }}</strong>
+      </li>
+    } @empty {
+      <!-- Le compte courant s'ouvre en arrière-plan, juste après l'inscription. -->
+      <li class="card">
+        Votre compte courant est en cours d'ouverture.
+        <button type="button" (click)="accounts.reload()">Actualiser</button>
+      </li>
+    }
+  </ul>
+  <button type="button" [disabled]="opening()" (click)="openSavings()">
+    Ouvrir un compte épargne
+  </button>
+}

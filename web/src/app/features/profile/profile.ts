@@ -13,7 +13,8 @@ import {
 import { FormField, FormRoot, TreeValidationResult, form } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { ACCOUNT_CONSOLE_URL } from '../../core/auth/browser-navigation';
-import { CustomerProfile, ProblemDetail } from './customer-profile';
+import { problemOf } from '../../core/api/problem-detail';
+import { CustomerProfile } from './customer-profile';
 import {
   PROFILE_FIELDS,
   ProfileFormModel,
@@ -116,8 +117,7 @@ export class Profile {
 
   /** Place chaque erreur du serveur sous son champ ; sinon, un message général. */
   private explain(error: unknown): TreeValidationResult {
-    const problem =
-      error instanceof HttpErrorResponse ? (error.error as ProblemDetail | null) : null;
+    const problem = problemOf(error);
     const fieldErrors = (problem?.errors ?? []).flatMap(({ field, message }) => {
       const known = PROFILE_FIELDS.find(({ name }) => name === field.replace('address.', ''));
       return known ? [{ kind: 'server', message, fieldTree: this.form[known.name] }] : [];

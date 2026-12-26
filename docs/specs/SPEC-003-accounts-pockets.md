@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Statut | In Progress |
+| Statut | In Review |
 | Module(s) | `accounts` (+ interface `ledger.api.LedgerQueries` en lecture) |
 | Phase / semaine | Phase 1 / S1–S2 |
 | Implémenté par | Claude (l'implémentation réelle du ledger est 🧠 humaine, SPEC-004) |
@@ -32,7 +32,7 @@ il est demandé au module `ledger`.
 - [x] **AC-7** — Given une pocket avec un solde > 0, When `POST …/pockets/{pocketId}/close`, Then `409 POCKET_NOT_EMPTY`.
 - [x] **AC-8** — Given une pocket vide, When on la clôture, Then statut `CLOSED` (jamais supprimée), elle n'apparaît plus dans la liste par défaut.
 - [x] **AC-9** — Given `PATCH /api/v1/accounts/{id}` `{ label }`, Then seul le libellé change ; IBAN, type et devise sont immuables.
-- [ ] **AC-10** — Web : page `/accounts` (liste avec soldes), page `/accounts/:id` (détail, pockets, bouton « Copier le RIB », création/clôture de pocket).
+- [x] **AC-10** — Web : page `/accounts` (liste avec soldes), page `/accounts/:id` (détail, pockets, bouton « Copier le RIB », création/clôture de pocket).
 
 ## 4. Contrat API
 ```yaml

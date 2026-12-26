@@ -1,0 +1,49 @@
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.card,
+form {
+  max-width: 30rem;
+  padding: 1rem;
+  border: 1px solid #d0d5dd;
+  border-radius: 0.5rem;
+}
+
+li.card {
+  display: grid;
+  gap: 0.5rem;
+}
+
+dt {
+  font-weight: 600;
+}
+
+dd {
+  margin: 0 0 0.75rem;
+}
+
+label,
+input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+input {
+  margin: 0.25rem 0 0.75rem;
+  padding: 0.5rem;
+}
+
+progress {
+  width: 100%;
+}
+
+.error {
+  margin: -0.5rem 0 0.75rem;
+  color: #b42318;
+}
