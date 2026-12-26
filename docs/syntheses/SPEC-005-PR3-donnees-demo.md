@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| PR | SPEC-005 (3/3), vers `develop` |
+| PR | [#17](https://github.com/Samlogy/ebank-ai/pull/17), vers `develop` |
 | Spec | [SPEC-005](../specs/SPEC-005-transaction-history.md), terminée avec cette PR |
 | Tests | 355 tests backend au vert, et un essai dans Chromium avec un Keycloak neuf |
 
