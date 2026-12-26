@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Statut | In Review |
+| Statut | Done |
 | Module(s) | `accounts` (+ interface `ledger.api.LedgerQueries` en lecture) |
 | Phase / semaine | Phase 1 / S1–S2 |
 | Implémenté par | Claude (l'implémentation réelle du ledger est 🧠 humaine, SPEC-004) |
