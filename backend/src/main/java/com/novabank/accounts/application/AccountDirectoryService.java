@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,9 +61,18 @@ class AccountDirectoryService implements AccountDirectory {
     @Override
     @Transactional(readOnly = true)
     public Optional<PayableAccount> findByIban(String iban) {
-        // Jamais le libellé : ce compte peut appartenir à un autre client.
-        return accounts.findByIbanAndStatusNot(iban, AccountStatus.CLOSED)
-                .map(account -> payable(account, account.iban().masked()));
+        return Optional.ofNullable(findByIbans(Set.of(iban)).get(iban));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, PayableAccount> findByIbans(Set<String> ibans) {
+        // Un IBAN mal formé est inconnu : PostgreSQL refuserait le caractère nul, et la réponse serait un 500.
+        List<String> wellFormed = ibans.stream().filter(iban -> iban.matches("[0-9A-Z]+")).toList();
+        // Jamais le libellé : ces comptes peuvent appartenir à un autre client.
+        return accounts.findByIbanInAndStatusNot(wellFormed, AccountStatus.CLOSED).stream()
+                .collect(Collectors.toMap(account -> account.iban().value(),
+                        account -> payable(account, account.iban().masked())));
     }
 
     @Override
@@ -75,6 +85,20 @@ class AccountDirectoryService implements AccountDirectory {
     @Transactional(readOnly = true)
     public boolean canReceive(UUID ledgerAccountId) {
         return check(ledgerAccountId, account -> account.status() != AccountStatus.CLOSED);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> receivable(Set<UUID> ledgerAccountIds) {
+        List<Pocket> active = pockets.findByLedgerAccountIdIn(ledgerAccountIds).stream().filter(Pocket::isActive).toList();
+        Set<UUID> open = accounts.findByIdIn(active.stream().map(Pocket::accountId).toList()).stream()
+                .filter(account -> account.status() != AccountStatus.CLOSED).map(Account::id)
+                .collect(Collectors.toSet());
+        return Stream.concat(
+                accounts.findByLedgerAccountIdIn(ledgerAccountIds).stream()
+                        .filter(account -> account.status() != AccountStatus.CLOSED).map(Account::ledgerAccountId),
+                active.stream().filter(pocket -> open.contains(pocket.accountId())).map(Pocket::ledgerAccountId))
+                .collect(Collectors.toSet());
     }
 
     @Override

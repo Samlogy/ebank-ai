@@ -17,6 +17,9 @@ import java.util.UUID;
 public record NewJournalEntry(JournalEntryType type, String referenceType, UUID referenceId, String description,
         List<PostingLine> postings, Map<String, String> metadata, Instant occurredAt) {
 
+    /** {@code referenceType} d'un virement groupé : un débit du total, et un crédit par ligne. */
+    public static final String BULK_TRANSFER = "BULK_TRANSFER";
+
     /** Commerçant d'un paiement par carte. */
     public static final String MERCHANT = "merchant";
 

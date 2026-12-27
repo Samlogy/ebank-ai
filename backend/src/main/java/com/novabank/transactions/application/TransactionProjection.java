@@ -94,14 +94,15 @@ class TransactionProjection {
         boolean credit = sign(amount) > 0;
         return new Transaction(Transaction.idOf(entry.entryId(), ledgerAccountId), owner.customerId(),
                 owner.accountId(), owner.pocketId(), entry.entryId(), ledgerAccountId,
-                credit ? Direction.IN : Direction.OUT, credit ? amount : amount.negate(), label(entry),
+                credit ? Direction.IN : Direction.OUT, credit ? amount : amount.negate(), label(entry, credit),
                 counterparty.name(), counterparty.ibanMasked(), type(entry.type()), null,
                 truncate(entry.metadata().get(NewJournalEntry.MERCHANT)), entry.occurredAt(), entry.referenceType(),
                 entry.referenceId());
     }
 
-    private static String label(LedgerEntryPosted entry) {
-        boolean described = entry.description() != null && !entry.description().isBlank();
+    private static String label(LedgerEntryPosted entry, boolean credit) {
+        String description = description(entry, credit);
+        boolean described = description != null && !description.isBlank();
         String label = switch (entry.type()) {
             case TRANSFER -> "Virement";
             case POCKET_MOVE -> "Mouvement de pocket";
@@ -114,7 +115,16 @@ class TransactionProjection {
         if (!described) {
             return label;
         }
-        return entry.type() == JournalEntryType.REVERSAL ? label + entry.description() : entry.description();
+        return entry.type() == JournalEntryType.REVERSAL ? label + description : description;
+    }
+
+    /** Celui qui a payé un virement groupé voit le nombre de lignes, et les bénéficiaires le libellé du lot. */
+    private static String description(LedgerEntryPosted entry, boolean credit) {
+        boolean payer = credit == (entry.type() == JournalEntryType.REVERSAL);
+        if (!NewJournalEntry.BULK_TRANSFER.equals(entry.referenceType()) || !payer) {
+            return entry.description();
+        }
+        return "Virement groupé (%d)".formatted(entry.postings().size() - 1);
     }
 
     private static TransactionType type(JournalEntryType type) {

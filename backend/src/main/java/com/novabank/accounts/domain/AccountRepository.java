@@ -13,7 +13,7 @@ public interface AccountRepository {
     Optional<Account> findByIdAndCustomerId(UUID id, UUID customerId);
 
     /** Réservé aux virements : c'est le seul accès au compte d'un autre client. */
-    Optional<Account> findByIbanAndStatusNot(String iban, AccountStatus excluded);
+    List<Account> findByIbanInAndStatusNot(Collection<String> ibans, AccountStatus excluded);
 
     Optional<Account> findByLedgerAccountId(UUID ledgerAccountId);
 

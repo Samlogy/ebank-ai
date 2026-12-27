@@ -12,7 +12,7 @@ public interface TransferRepository {
 
     Optional<Transfer> findByIdAndCustomerId(UUID id, UUID customerId);
 
-    /** Total des virements exécutés depuis {@code since}, hors mouvements avec les pockets. */
+    /** Total des virements, simples et groupés, exécutés depuis {@code since}, hors mouvements avec les pockets. */
     BigDecimal sumExecutedSince(UUID customerId, Instant since);
 
     List<Transfer> findByStatusAndCreatedAtBefore(TransferStatus status, Instant limit);
