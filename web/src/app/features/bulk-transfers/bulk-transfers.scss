@@ -1,0 +1,97 @@
+form {
+  max-width: 60rem;
+}
+
+dt {
+  font-weight: 600;
+}
+
+dd {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+label,
+input,
+select {
+  display: block;
+  box-sizing: border-box;
+}
+
+input,
+select {
+  width: 100%;
+  margin: 0.25rem 0;
+  padding: 0.5rem;
+}
+
+/* Sinon, la barre du total cacherait le champ atteint au clavier. */
+td input {
+  scroll-margin-bottom: 7rem;
+}
+
+form > select,
+form > input {
+  max-width: 30rem;
+}
+
+.iban {
+  min-width: 17rem;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+caption {
+  padding: 0.5rem 0;
+  font-weight: 600;
+  text-align: left;
+}
+
+th,
+td {
+  padding: 0.5rem;
+  border-bottom: 1px solid #d0d5dd;
+  text-align: left;
+  vertical-align: top;
+}
+
+.amount {
+  white-space: nowrap;
+}
+
+/* Toujours visible, même avec 50 lignes. */
+.total {
+  position: sticky;
+  bottom: 0;
+  padding: 0.5rem 0;
+  border-top: 1px solid #d0d5dd;
+  background: #fff;
+}
+
+.hint {
+  margin: 0 0 0.75rem;
+  color: #475467;
+}
+
+.warning {
+  padding: 0 1rem;
+  border-left: 4px solid #b54708;
+}
+
+.error {
+  margin: 0 0 0.5rem;
+  color: #b42318;
+}
+
+a + a,
+a + button,
+button + button {
+  margin-left: 1rem;
+}

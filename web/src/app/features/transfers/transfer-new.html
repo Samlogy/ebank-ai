@@ -38,6 +38,7 @@
 } @else if (endpoints().length === 0) {
   <p>Aucun compte actif ne permet de faire un virement.</p>
 } @else {
+  <p><a routerLink="/bulk-transfers/new">Payer plusieurs bénéficiaires en une fois</a></p>
   <form [formRoot]="form">
     @let source = form.source();
     @let sourceInvalid = source.touched() && source.invalid();
