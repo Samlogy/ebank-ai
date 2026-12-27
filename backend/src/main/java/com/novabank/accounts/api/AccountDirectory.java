@@ -32,6 +32,9 @@ public interface AccountDirectory {
     /** Peut être crédité : un compte bloqué, oui ; un compte ou une pocket clôturés, non. */
     boolean canReceive(UUID ledgerAccountId);
 
+    /** Ceux de ces comptes qui passent {@link #canReceive}, en un nombre fixe de requêtes. */
+    Set<UUID> receivable(Set<UUID> ledgerAccountIds);
+
     /** Un compte interne de la banque, ou inconnu, est absent du résultat. */
     Map<UUID, LedgerAccountOwner> ownersOf(Set<UUID> ledgerAccountIds);
 }

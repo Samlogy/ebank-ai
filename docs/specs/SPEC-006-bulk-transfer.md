@@ -68,16 +68,23 @@ paths:
         "404": { description: "ACCOUNT_NOT_FOUND" }
         "422": { description: "INVALID_LINES (détail dans errors[]), DAILY_LIMIT_EXCEEDED, ACCOUNT_NOT_ACTIVE ou IDEMPOTENCY_KEY_REUSED" }
   /api/v1/bulk-transfers/{bulkTransferId}:
-    get: { summary: Statut global + statut par ligne }
+    get:
+      summary: Statut global + statut par ligne
+      responses:
+        "200": { description: "Le lot et ses lignes, IBAN masqués" }
+        "404": { description: "BULK_TRANSFER_NOT_FOUND" }
   /api/v1/bulk-transfers/{bulkTransferId}/confirm:
     post:
       summary: Confirmation après SCA
       parameters:
         - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
       responses:
-        "200": { description: "EXECUTED, REJECTED ou EXPIRED" }
+        "200": { description: "EXECUTED, REJECTED ou EXPIRED ; un lot déjà terminé est renvoyé tel quel" }
+        "400": { description: "Idempotency-Key absente" }
         "401": { description: "Step-up toujours requis" }
         "404": { description: "BULK_TRANSFER_NOT_FOUND" }
+        "409": { description: "CONCURRENT_UPDATE : le lot vient d'expirer, relire son statut" }
+        "422": { description: "IDEMPOTENCY_KEY_REUSED" }
 ```
 
 ## 5. Modèle de données
@@ -95,7 +102,8 @@ Comme pour SPEC-004, `BulkTransferPendingSca`, `BulkTransferExpired` et `BulkTra
 - **Codes par ligne** : `BENEFICIARY_NOT_FOUND`, `SAME_ACCOUNT`, `ACCOUNT_NOT_ACTIVE` (compte du client seulement), `INVALID_AMOUNT`, `TOO_MANY_DECIMALS` ; avertissement `DUPLICATE_BENEFICIARY`. Les chemins comptent à partir de 0 (`lines[0]`), `lineNo` à partir de 1.
 - **Libellés** : le bénéficiaire voit le libellé du lot. Celui de la ligne reste visible par l'émetteur seulement.
 - **Historique** : deux lignes vers le même compte y donnent un seul crédit, de leur somme.
-- **Confirmation** : source, bénéficiaires, plafond et solde sont contrôlés à nouveau. Si un bénéficiaire a été clôturé, tout le lot est `REJECTED` et `errorCode` désigne sa ligne.
+- **Confirmation** : source, bénéficiaires, plafond et solde sont contrôlés à nouveau. Si un bénéficiaire a été clôturé, tout le lot est `REJECTED` et `errorCode` désigne sa ligne. Un compte bloqué entre-temps est crédité, comme pour un virement simple.
+- **Prévisualisation** : elle contrôle les lignes et le compte source, mais ni le solde ni le plafond. Un lot sans erreur peut donc encore être refusé.
 - Expiration, idempotence et réponses rejouées : mêmes règles que SPEC-004 §7.
 
 ## 8. Exigences non fonctionnelles

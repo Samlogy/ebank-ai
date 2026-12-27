@@ -9,7 +9,8 @@ import org.springframework.stereotype.Service;
  * Virements groupés d'un client, tout ou rien (ADR-0005).
  *
  * <p>TODO SPEC-006 🧠 : zone réservée au développeur (CLAUDE.md §5). Seules les signatures sont écrites, pour l'API.
- * Le comportement attendu est dans {@code BulkTransfersIntegrationTest}.
+ * Le comportement attendu est dans {@code BulkTransfersIntegrationTest}. {@link TransferHousekeeping} doit aussi
+ * faire expirer les lots en attente.
  */
 @Service
 public class BulkTransferService {

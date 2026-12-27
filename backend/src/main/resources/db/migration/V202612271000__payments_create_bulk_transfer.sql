@@ -35,5 +35,6 @@ CREATE TABLE payments.bulk_transfer_line (
     status                   VARCHAR(30)   NOT NULL,
     -- Seulement sur la ligne qui a fait refuser le lot.
     error_code               VARCHAR(50),
-    UNIQUE (bulk_transfer_id, line_no)
+    UNIQUE (bulk_transfer_id, line_no),
+    CHECK (error_code IS NULL OR status = 'REJECTED')
 );

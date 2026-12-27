@@ -73,6 +73,7 @@ class BulkTransferApiTest {
 
         create(body(line("fr76 0001", "10.5"), line("FR760002", "1.005"))).andExpect(status().isCreated())
                 .andExpect(header().string(HttpHeaders.LOCATION, BULK + "/" + ID));
+        assertThat(order.getValue().toString()).doesNotContain("Voyage", "FR76", "Repas");
         assertThat(order.getValue()).isEqualTo(new BulkTransferOrder(ACCOUNT, "Voyage",
                 List.of(new RequestedLine("FR760001", "10.5", "Repas"), new RequestedLine("FR760002", "1.005", "Repas"))));
 

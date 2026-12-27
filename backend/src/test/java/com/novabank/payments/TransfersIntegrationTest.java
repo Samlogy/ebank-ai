@@ -454,6 +454,7 @@ class TransfersIntegrationTest {
         fund(source, "100");
         refused(alice, body(source, null, "FR7630006000011234567890189", "10"), 422, "BENEFICIARY_NOT_FOUND");
         refused(alice, body(source, null, "pas un iban", "10"), 422, "BENEFICIARY_NOT_FOUND");
+        refused(alice, body(source, null, "FR76\\u0000", "10"), 422, "BENEFICIARY_NOT_FOUND");
         setStatus(target, "CLOSED");
         refused(alice, toIban(target, "10"), 422, "BENEFICIARY_NOT_FOUND");
         // Le blocage du compte d'un tiers ne doit pas se voir : le crédit passe.

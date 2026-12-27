@@ -71,7 +71,7 @@ public record BulkTransferCheck(Money total, List<Line> lines, List<Finding> err
             } else if (line.isPositive()) {
                 errors.add(finding(i, "amount", "TOO_MANY_DECIMALS", "2 décimales au maximum"));
             } else {
-                errors.add(finding(i, "amount", "INVALID_AMOUNT", "Montant positif attendu"));
+                errors.add(finding(i, "amount", "INVALID_AMOUNT", "Montant invalide : nombre positif attendu, 13 chiffres au maximum avant la virgule"));
             }
         }
         return new BulkTransferCheck(total, lines, errors, warnings);

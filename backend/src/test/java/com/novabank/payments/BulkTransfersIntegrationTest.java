@@ -141,17 +141,33 @@ class BulkTransfersIntegrationTest {
         });
     }
 
+    /** Les deux libellés sont facultatifs. Celui d'une ligne n'est que pour l'émetteur. */
+    @Test
+    void AC1_shouldNotShowTheLabelOfALineToTheBeneficiary() throws Exception {
+        fund(source, "100");
+        String body = body(line(target, "30"), line(third, "20").replace(",\"label\":\"Repas\"", ""))
+                .replace("\"label\":\"Voyage\",", "");
+        create(alice, body).andExpect(jsonPath("$.status").value("EXECUTED")).andExpect(jsonPath("$.label").isEmpty())
+                .andExpect(jsonPath("$.lines[0].label").value("Repas"))
+                .andExpect(jsonPath("$.lines[1].label").isEmpty());
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                mvc.perform(get("/api/v1/transactions").with(TestUsers.customer(bob)))
+                        .andExpect(jsonPath("$.items[0].label").value("Virement")));
+    }
+
     @Test
     void AC2_shouldExecuteNothingWhenOneLineIsInvalid() throws Exception {
         fund(source, "100");
-        refused(body(line(target, "10"), line(target, "0"), line(source, "1"), rawLine(UNKNOWN_IBAN, "1.005")), 422,
-                "INVALID_LINES")
+        refused(body(line(target, "10"), line(target, "0"), line(source, "1"), rawLine(UNKNOWN_IBAN, "1.005"),
+                        rawLine("FR76\\u0000", "1")), 422, "INVALID_LINES")
                 .andExpect(jsonPath("$.errors[*].field").value(
-                        contains("lines[1].amount", "lines[2].iban", "lines[3].iban", "lines[3].amount")))
+                        contains("lines[1].amount", "lines[2].iban", "lines[3].iban", "lines[3].amount",
+                                "lines[4].iban")))
                 .andExpect(jsonPath("$.errors[*].code").value(
-                        contains("INVALID_AMOUNT", "SAME_ACCOUNT", "BENEFICIARY_NOT_FOUND", "TOO_MANY_DECIMALS")));
+                        contains("INVALID_AMOUNT", "SAME_ACCOUNT", "BENEFICIARY_NOT_FOUND", "TOO_MANY_DECIMALS",
+                                "BENEFICIARY_NOT_FOUND")));
         assertBalances("100.00", "0.00", "0.00");
-        assertThat(refusals("INVALID_LINES")).singleElement().asString().contains("\"unknownBeneficiaries\": 1")
+        assertThat(refusals("INVALID_LINES")).singleElement().asString().contains("\"unknownBeneficiaries\": 2")
                 .doesNotContain("0189");
     }
 
@@ -192,6 +208,7 @@ class BulkTransfersIntegrationTest {
         assertBalances("49.99", "0.00", "0.00");
         assertThat(entries(id)).isZero();
         assertThat(audited("BulkTransferRejected", id)).contains("INSUFFICIENT_FUNDS");
+        assertSaved(id, "REJECTED", "INSUFFICIENT_FUNDS");
     }
 
     // ---------- code OTP ----------
@@ -240,10 +257,16 @@ class BulkTransfersIntegrationTest {
                 .andExpect(jsonPath("$.lines[1].errorCode").value("BENEFICIARY_NOT_FOUND"));
         setStatus(third, "ACTIVE");
 
+        // Un tiers bloqué entre-temps est crédité : le refus révélerait le blocage.
+        String thirdFrozen = pendingId(create(alice, big));
+        setStatus(third, "FROZEN");
+        confirmed(thirdFrozen, "EXECUTED", null);
+        setStatus(third, "ACTIVE");
+
         String frozen = pendingId(create(alice, big));
         setStatus(source, "FROZEN");
         confirmed(frozen, "REJECTED", "ACCOUNT_NOT_ACTIVE");
-        assertBalances("4600.00", "200.00", "200.00");
+        assertBalances("4000.00", "500.00", "500.00");
     }
 
     @Test
@@ -262,9 +285,7 @@ class BulkTransfersIntegrationTest {
         assertThat(jdbc.sql("select status from payments.bulk_transfer where id = ?").param(UUID.fromString(swept))
                 .query(String.class).single()).isEqualTo("EXPIRED");
         confirmed(recent, "EXECUTED", null);
-        for (String id : List.of(late, swept)) {
-            audited("BulkTransferExpired", id);
-        }
+        audited("BulkTransferExpired", swept);
         assertBalances("1400.00", "300.00", "300.00");
     }
 
@@ -289,7 +310,9 @@ class BulkTransfersIntegrationTest {
         assertThat(responses).containsOnly(responses.getFirst());
         assertBalances("70.00", "10.00", "20.00");
 
+        String savings = savingsAccount(alice);
         for (String other : List.of(body(line(target, "10"), line(third, "21")),
+                bodyFrom(savings, line(target, "10"), line(third, "20")),
                 body(line(target, "10"), line(third, "20"), line(third, "1")),
                 body(line(third, "10"), line(target, "20")),
                 body(line(target, "10"), line(third, "20")).replace("Voyage", "Autre"),
@@ -298,6 +321,30 @@ class BulkTransfersIntegrationTest {
                     .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
         }
         assertBalances("70.00", "10.00", "20.00");
+    }
+
+    /** Un libellé qui change de ligne est une autre demande : l'empreinte ne doit pas ignorer les absents. */
+    @Test
+    void AC5_shouldNoticeALabelMovedToAnotherLine() throws Exception {
+        fund(source, "100");
+        String key = key();
+        String unlabelled = line(target, "10").replace(",\"label\":\"Repas\"", "");
+        create(TestUsers.customer(alice), key, body(line(target, "10"), unlabelled)).andExpect(status().isCreated());
+        create(TestUsers.customer(alice), key, body(unlabelled, line(target, "10")))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
+    }
+
+    @Test
+    void AC5_shouldReplayARejectedResponseEvenOnceFunded() throws Exception {
+        String key = key();
+        String body = body(line(target, "10"), line(third, "20"));
+        String rejected = content(create(TestUsers.customer(alice), key, body)
+                .andExpect(jsonPath("$.status").value("REJECTED")));
+        fund(source, "100");
+        assertThat(content(create(TestUsers.customer(alice), key, body).andExpect(status().isCreated())))
+                .isEqualTo(rejected);
+        assertBalances("100.00", "0.00", "0.00");
     }
 
     @Test
@@ -313,6 +360,9 @@ class BulkTransfersIntegrationTest {
         confirm(TestUsers.customer(alice), confirmKey, id).andExpect(status().isUnauthorized());
         String first = content(confirm(TestUsers.strongCustomer(alice), confirmKey, id).andExpect(status().isOk()));
         assertThat(content(confirm(TestUsers.strongCustomer(alice), confirmKey, id))).isEqualTo(first);
+        String other = pendingId(create(alice, big));
+        confirm(TestUsers.strongCustomer(alice), confirmKey, other).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
         assertBalances("1400.00", "300.00", "300.00");
     }
 
@@ -331,6 +381,17 @@ class BulkTransfersIntegrationTest {
         assertBalances("3000.00", "1050.00", "950.00");
     }
 
+    @Test
+    void AC6_shouldHoldTheLimitWithConcurrentBulksAndTransfers() throws Exception {
+        fund(source, "5000");
+        List<Integer> statuses = inParallel(8, i -> () -> (i % 2 == 0
+                ? create(alice, body(line(target, "250"), line(third, "250"))) : simpleTransfer("500"))
+                .andReturn().getResponse().getStatus());
+        assertThat(statuses).containsOnly(201, 422);
+        assertThat(statuses.stream().filter(status -> status == 201)).hasSize(4);
+        assertThat(balances.balanceOf(ledgerAccount(source))).isEqualTo(Money.of("3000", "EUR"));
+    }
+
     // ---------- prévisualisation ----------
 
     @Test
@@ -340,8 +401,12 @@ class BulkTransfersIntegrationTest {
         preview(alice, body).andExpect(status().isOk()).andExpect(jsonPath("$.errors").isEmpty())
                 .andExpect(jsonPath("$.warnings[0].field").value("lines[1].iban"))
                 .andExpect(jsonPath("$.warnings[0].code").value("DUPLICATE_BENEFICIARY"));
-        create(alice, body).andExpect(jsonPath("$.status").value("EXECUTED"));
+        String id = idOf(create(alice, body).andExpect(jsonPath("$.status").value("EXECUTED")));
         assertBalances("85.00", "15.00", "0.00");
+        // Un crédit par ligne, sans les fusionner : le libellé de l'historique les compte.
+        assertThat(jdbc.sql("""
+                select count(*) from ledger.posting p join ledger.journal_entry e on e.id = p.journal_entry_id
+                where e.reference_id = ?""").param(UUID.fromString(id)).query(Integer.class).single()).isEqualTo(3);
     }
 
     @Test
@@ -418,7 +483,21 @@ class BulkTransfersIntegrationTest {
     }
 
     private ResultActions confirmed(String id, String status, String rejectionCode) throws Exception {
-        return confirm(TestUsers.strongCustomer(alice), key(), id).andExpect(status().isOk())
+        ResultActions result = confirm(TestUsers.strongCustomer(alice), key(), id).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(status))
+                .andExpect(jsonPath("$.rejectionCode").value(rejectionCode));
+        // Le ledger annule la transaction quand il refuse : annoncé refusé, le lot ne doit pas rester en attente.
+        assertSaved(id, status, rejectionCode);
+        audited(switch (status) {
+            case "EXECUTED" -> "BulkTransferExecuted";
+            case "REJECTED" -> "BulkTransferRejected";
+            default -> "BulkTransferExpired";
+        }, id);
+        return result;
+    }
+
+    private void assertSaved(String id, String status, String rejectionCode) throws Exception {
+        mvc.perform(get(BULK + "/" + id).with(TestUsers.customer(alice))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value(status))
                 .andExpect(jsonPath("$.rejectionCode").value(rejectionCode));
     }
