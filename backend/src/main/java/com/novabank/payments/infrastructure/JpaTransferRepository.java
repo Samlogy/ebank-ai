@@ -12,7 +12,10 @@ interface JpaTransferRepository extends TransferRepository, Repository<Transfer,
 
     @Override
     @Query("""
-            select coalesce(sum(t.amount), 0) from Transfer t
+            select coalesce(sum(t.amount), 0)
+                + (select coalesce(sum(b.totalAmount), 0) from BulkTransfer b
+                   where b.customerId = :customerId and b.status = EXECUTED and b.executedAt > :since)
+            from Transfer t
             where t.customerId = :customerId and t.kind = TRANSFER and t.status = EXECUTED
             and t.executedAt > :since""")
     BigDecimal sumExecutedSince(UUID customerId, Instant since);

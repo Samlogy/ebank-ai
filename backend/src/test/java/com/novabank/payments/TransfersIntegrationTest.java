@@ -242,6 +242,21 @@ class TransfersIntegrationTest {
         refused(alice, toIban(target, "0.01"), 422, "DAILY_LIMIT_EXCEEDED");
     }
 
+    /** SPEC-006, AC-6 : le total d'un virement groupé compte dans le même plafond. */
+    @Test
+    void AC9_shouldCountBulkTransfersInTheDailyLimit() throws Exception {
+        fund(source, "5000");
+        for (String executedAt : List.of("now()", "now() - interval '24 hours'")) {
+            jdbc.sql("""
+                    insert into payments.bulk_transfer (id, customer_id, source_ledger_account_id, total_amount, currency,
+                    status, line_count, journal_entry_id, created_at, executed_at, version)
+                    values (?, ?, ?, 1600, 'EUR', 'EXECUTED', 2, ?, now(), %s, 0)""".formatted(executedAt))
+                    .params(UUID.randomUUID(), customerId(source), ledgerAccount(source), UUID.randomUUID()).update();
+        }
+        refused(alice, toIban(target, "400.01"), 422, "DAILY_LIMIT_EXCEEDED");
+        transfer(alice, toIban(target, "400")).andExpect(jsonPath("$.status").value("EXECUTED"));
+    }
+
     @Test
     void AC9_shouldHoldTheLimitWithConcurrentTransfers() throws Exception {
         fund(source, "5000");
