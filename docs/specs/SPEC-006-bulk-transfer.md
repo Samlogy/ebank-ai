@@ -26,7 +26,7 @@ Décision clé : **tout ou rien** ou **exécution partielle** ? → à trancher 
 - [ ] **AC-6** — Given le plafond journalier, Then le **total** du lot compte dans le plafond.
 - [ ] **AC-7** — Given deux lignes vers le même IBAN, Then elles sont acceptées mais signalées (`warnings[]`) dans la réponse de prévisualisation.
 - [ ] **AC-8** — `POST /api/v1/bulk-transfers/preview` valide sans rien créer et renvoie total, frais (0), warnings et erreurs.
-- [ ] **AC-9** — Web : tableau éditable (ajouter/supprimer une ligne), import CSV `iban;montant;libellé`, prévisualisation, confirmation, résultat ligne par ligne.
+- [x] **AC-9** — Web : tableau éditable (ajouter/supprimer une ligne), import CSV `iban;montant;libellé`, prévisualisation, confirmation, résultat ligne par ligne.
 
 ## 4. Contrat API
 ```yaml
@@ -111,6 +111,9 @@ Test de charge : 20 lots concurrents de 50 lignes sur le même compte source —
 
 ## 9. UI
 Import CSV avec rapport d'erreurs par ligne avant envoi ; total toujours visible.
+
+- `/bulk-transfers/new` : saisie ou import, puis récapitulatif. `/bulk-transfers/:id` : résultat, et retour après l'OTP.
+- Un fichier CSV est importé en entier ou pas du tout. S'il a un en-tête, ses colonnes doivent être dans l'ordre `iban;montant;libellé`.
 
 ## 10. Hors périmètre
 Exécution partielle (sauf si l'ADR-0005 la retient), virements groupés programmés, IBAN externes.
