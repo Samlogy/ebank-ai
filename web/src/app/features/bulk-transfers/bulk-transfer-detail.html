@@ -1,0 +1,72 @@
+@if (failure()) {
+  <p role="alert">{{ failure() }}</p>
+}
+
+@if (notFound()) {
+  <h1 #title tabindex="-1">Virement groupé introuvable</h1>
+} @else if (denied()) {
+  <p role="alert">{{ denied() }}</p>
+} @else if (transfer.error()) {
+  <p role="alert">Le virement groupé n'a pas pu être chargé.</p>
+  <button type="button" (click)="transfer.reload()">Réessayer</button>
+} @else if (transfer.hasValue()) {
+  @let details = transfer.value();
+  <h1 #title tabindex="-1">{{ titles[details.status] }}</h1>
+  @switch (details.status) {
+    @case ('REJECTED') {
+      <p>{{ reason(details.rejectionCode) }} Aucun montant n'a été débité.</p>
+    }
+    @case ('EXPIRED') {
+      <p>Il n'a pas été confirmé à temps. Aucun montant n'a été débité.</p>
+    }
+    @case ('PENDING_SCA') {
+      <p>Vérifiez-le, puis confirmez-le. Rien n'est débité avant votre confirmation.</p>
+    }
+  }
+  <dl>
+    @if (details.label) {
+      <dt>Libellé</dt>
+      <dd>{{ details.label }}</dd>
+    }
+    <dt>Total</dt>
+    <dd>
+      <strong>{{ details.total | money }}</strong> pour {{ details.lines.length }} lignes
+    </dd>
+  </dl>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Ligne</th>
+          <th scope="col">Bénéficiaire</th>
+          <th scope="col">Montant</th>
+          <th scope="col">Libellé</th>
+          <th scope="col">Résultat</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (line of details.lines; track line.lineNo) {
+          <tr>
+            <td>{{ line.lineNo }}</td>
+            <td>{{ line.ibanMasked }}</td>
+            <td class="amount">{{ line.amount | money }}</td>
+            <td>{{ line.label }}</td>
+            <td>{{ result(line) }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (details.status === 'PENDING_SCA') {
+    <button type="button" [disabled]="confirming()" (click)="confirm()">
+      Confirmer le virement groupé
+    </button>
+  }
+} @else {
+  <p role="status">Chargement du virement groupé…</p>
+}
+
+<p>
+  <a routerLink="/accounts">Mes comptes</a>
+  <a routerLink="/bulk-transfers/new">Nouveau virement groupé</a>
+</p>

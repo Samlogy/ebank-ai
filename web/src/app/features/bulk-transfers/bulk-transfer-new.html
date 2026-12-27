@@ -1,0 +1,255 @@
+<h1 #title tabindex="-1">
+  {{ review() ? 'Vérifiez votre virement groupé' : 'Faire un virement groupé' }}
+</h1>
+
+@if (failure()) {
+  <div role="alert">
+    <p>{{ failure() }}</p>
+    @for (error of otherErrors(); track $index) {
+      <p>{{ error }}</p>
+    }
+  </div>
+}
+
+@if (denied()) {
+  <p role="alert">{{ denied() }}</p>
+} @else if (accounts.error()) {
+  <p role="alert">Vos comptes n'ont pas pu être chargés.</p>
+  <button type="button" (click)="accounts.reload()">Réessayer</button>
+} @else if (!accounts.hasValue()) {
+  <p role="status">Chargement de vos comptes…</p>
+} @else if (review(); as checked) {
+  <dl>
+    <dt>De</dt>
+    <dd>{{ sourceName() }}</dd>
+    @if (checked.request.label) {
+      <dt>Libellé, visible par tous les bénéficiaires</dt>
+      <dd>{{ checked.request.label }}</dd>
+    }
+    <dt>Total</dt>
+    <dd>
+      <strong>{{ checked.preview.total | money }}</strong> pour
+      {{ checked.request.lines.length }} lignes, frais : {{ checked.preview.fees | money }}
+    </dd>
+  </dl>
+  @if (checked.preview.warnings.length) {
+    <div class="warning">
+      <p>À vérifier avant de confirmer :</p>
+      <ul>
+        @for (warning of checked.preview.warnings; track warning.field) {
+          <li>{{ describe(warning) }}</li>
+        }
+      </ul>
+    </div>
+  }
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Ligne</th>
+          <th scope="col">IBAN</th>
+          <th scope="col">Montant</th>
+          <th scope="col">Libellé</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (line of checked.request.lines; track $index) {
+          <tr>
+            <td>{{ $index + 1 }}</td>
+            <td>{{ line.iban }}</td>
+            <td class="amount">{{ line.amount | money }}</td>
+            <td>{{ line.label }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p>Toutes les lignes sont exécutées ensemble, ou aucune ne l'est.</p>
+  @if (keyReused()) {
+    <a routerLink="/accounts">Vérifier mes comptes</a>
+    <button type="button" (click)="startOver()">Nouveau virement groupé</button>
+  } @else {
+    <button type="button" [disabled]="sending()" (click)="send(checked.request)">
+      Confirmer le virement groupé
+    </button>
+    <button type="button" [disabled]="sending()" (click)="edit()">Modifier</button>
+  }
+} @else if (sources().length === 0) {
+  <p>Aucun compte actif ne permet de faire un virement.</p>
+} @else {
+  <form [formRoot]="form">
+    @let source = form.source();
+    @let sourceInvalid = source.touched() && source.invalid();
+    <label for="bulk-source">Compte à débiter</label>
+    <select
+      id="bulk-source"
+      [formField]="form.source"
+      [attr.aria-invalid]="sourceInvalid"
+      [attr.aria-describedby]="sourceInvalid ? 'bulk-source-error' : null"
+    >
+      <option value="">Choisir…</option>
+      @for (account of sources(); track account.id) {
+        <option [value]="account.id">{{ account.name }} ({{ account.balance | money }})</option>
+      }
+    </select>
+    @if (sourceInvalid) {
+      <p class="error" id="bulk-source-error">{{ source.errors()[0]?.message }}</p>
+    }
+
+    @let label = form.label();
+    @let labelInvalid = label.touched() && label.invalid();
+    <label for="bulk-label">Libellé (facultatif)</label>
+    <input
+      id="bulk-label"
+      type="text"
+      autocomplete="off"
+      aria-describedby="bulk-label-hint bulk-label-error"
+      [formField]="form.label"
+      [attr.aria-invalid]="labelInvalid"
+    />
+    <p class="hint" id="bulk-label-hint">
+      Visible par tous les bénéficiaires. Les libellés du tableau ne sont visibles que par vous.
+    </p>
+    @if (labelInvalid) {
+      <p class="error" id="bulk-label-error">{{ label.errors()[0]?.message }}</p>
+    }
+
+    <label for="bulk-csv">Importer un fichier CSV (facultatif)</label>
+    <input
+      #csv
+      id="bulk-csv"
+      type="file"
+      accept=".csv,text/csv"
+      aria-describedby="bulk-csv-hint"
+      (change)="importCsv(csv)"
+    />
+    <p class="hint" id="bulk-csv-hint">
+      Une ligne par bénéficiaire : iban;montant;libellé. Les lignes s'ajoutent au tableau.
+    </p>
+    <div role="status">
+      @if (importReport(); as report) {
+        <p>{{ report.summary }}</p>
+        <ul>
+          @for (problem of report.problems; track $index) {
+            <li>{{ problem }}</li>
+          }
+        </ul>
+      }
+    </div>
+
+    <div class="scroll">
+      <table>
+        <caption>
+          Bénéficiaires, de
+          {{
+            minLines
+          }}
+          à
+          {{
+            maxLines
+          }}
+          lignes
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Ligne</th>
+            <th scope="col">IBAN</th>
+            <th scope="col">Montant en euros</th>
+            <th scope="col">Libellé (facultatif)</th>
+            <td></td>
+          </tr>
+        </thead>
+        <tbody>
+          @for (line of form.lines; track line) {
+            @let no = $index + 1;
+            <tr>
+              <td>{{ no }}</td>
+              @let iban = line.iban();
+              @let ibanInvalid = iban.touched() && iban.invalid();
+              <td>
+                <input
+                  class="iban"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  [id]="'bulk-iban-' + no"
+                  [formField]="line.iban"
+                  [attr.aria-label]="'IBAN, ligne ' + no"
+                  [attr.aria-invalid]="ibanInvalid"
+                  [attr.aria-describedby]="ibanInvalid ? 'bulk-iban-error-' + no : null"
+                />
+                @if (ibanInvalid) {
+                  <p class="error" [id]="'bulk-iban-error-' + no">
+                    {{ iban.errors()[0]?.message }}
+                  </p>
+                }
+              </td>
+              @let amount = line.amount();
+              @let amountInvalid = amount.touched() && amount.invalid();
+              <td>
+                <input
+                  type="text"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  [id]="'bulk-amount-' + no"
+                  [formField]="line.amount"
+                  [attr.aria-label]="'Montant en euros, ligne ' + no"
+                  [attr.aria-invalid]="amountInvalid"
+                  [attr.aria-describedby]="amountInvalid ? 'bulk-amount-error-' + no : null"
+                />
+                @if (amountInvalid) {
+                  <p class="error" [id]="'bulk-amount-error-' + no">
+                    {{ amount.errors()[0]?.message }}
+                  </p>
+                }
+              </td>
+              @let lineLabel = line.label();
+              @let lineLabelInvalid = lineLabel.touched() && lineLabel.invalid();
+              <td>
+                <input
+                  type="text"
+                  autocomplete="off"
+                  [id]="'bulk-line-label-' + no"
+                  [formField]="line.label"
+                  [attr.aria-label]="'Libellé, ligne ' + no"
+                  [attr.aria-invalid]="lineLabelInvalid"
+                  [attr.aria-describedby]="lineLabelInvalid ? 'bulk-line-label-error-' + no : null"
+                />
+                @if (lineLabelInvalid) {
+                  <p class="error" [id]="'bulk-line-label-error-' + no">
+                    {{ lineLabel.errors()[0]?.message }}
+                  </p>
+                }
+              </td>
+              <td>
+                <button
+                  type="button"
+                  [disabled]="form.lines.length <= minLines"
+                  [attr.aria-label]="'Supprimer la ligne ' + no"
+                  (click)="removeLine($index)"
+                >
+                  Supprimer
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="total">
+      <p>
+        Total : <strong>{{ total() | money }}</strong> pour {{ form.lines.length }} lignes
+      </p>
+      <button
+        #add
+        type="button"
+        [attr.aria-disabled]="form.lines.length >= maxLines"
+        (click)="form.lines.length < maxLines && addLine()"
+      >
+        Ajouter une ligne
+      </button>
+      <button type="submit" [disabled]="form().submitting()">Vérifier</button>
+    </div>
+  </form>
+}

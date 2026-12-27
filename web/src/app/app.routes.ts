@@ -31,6 +31,18 @@ export const routes: Routes = [
       import('./features/transfers/transfer-detail').then((m) => m.TransferDetail),
   },
   {
+    path: 'bulk-transfers/new',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/bulk-transfers/bulk-transfer-new').then((m) => m.BulkTransferNew),
+  },
+  {
+    path: 'bulk-transfers/:id',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/bulk-transfers/bulk-transfer-detail').then((m) => m.BulkTransferDetail),
+  },
+  {
     path: 'transactions',
     canActivate: [authGuard],
     loadComponent: () =>

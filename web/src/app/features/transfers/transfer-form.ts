@@ -22,15 +22,15 @@ export const EMPTY_TRANSFER: TransferFormModel = {
   label: '',
 };
 
+export const IBAN_MESSAGE =
+  'IBAN français invalide : vérifiez les 27 caractères, qui commencent par FR.';
+
 export function transferRules(path: SchemaPathTree<TransferFormModel>): void {
   required(path.source, { message: 'Choisissez le compte à débiter.' });
   validate(path.iban, ({ value, valueOf }) =>
     valueOf(path.targetType) !== 'IBAN' || isFrenchIban(normalizeIban(value()))
       ? undefined
-      : {
-          kind: 'iban',
-          message: 'IBAN français invalide : vérifiez les 27 caractères, qui commencent par FR.',
-        },
+      : { kind: 'iban', message: IBAN_MESSAGE },
   );
   validate(path.own, ({ value, valueOf }) => {
     if (valueOf(path.targetType) !== 'OWN') {
@@ -55,7 +55,7 @@ export function normalizeIban(iban: string): string {
 }
 
 /** Contrôle aussi la clé (modulo 97), qui détecte les fautes de frappe. */
-function isFrenchIban(iban: string): boolean {
+export function isFrenchIban(iban: string): boolean {
   if (!/^FR\d{2}[0-9A-Z]{23}$/.test(iban)) {
     return false;
   }
