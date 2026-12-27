@@ -162,6 +162,21 @@ describe('BulkTransferNew', () => {
     await answer(`${URL}/preview`, result);
   }
 
+  it('AC9 should say when the total leaves out an invalid amount', async () => {
+    await enter();
+    await fill('bulk-amount-2', '1.234,56');
+    expect(text('.total')).toContain('10,50 € pour 2 lignes (sans 1 montant à corriger)');
+  });
+
+  it('AC9 should warn when the balance is lower than the total', async () => {
+    await review({ ...preview, total: eur('1000.50') });
+    expect(page.querySelector('.warning')).toBeNull();
+    await click('Modifier');
+    await click('Vérifier');
+    await answer(`${URL}/preview`, { ...preview, total: eur('1000.51') });
+    expect(text('.warning')).toContain('solde');
+  });
+
   it('AC9 should offer active accounts, but not their pockets', () => {
     const options = [...page.querySelectorAll('#bulk-source option')].map((o) => o.textContent);
     expect(options).toHaveLength(3);
@@ -201,6 +216,8 @@ describe('BulkTransferNew', () => {
     expect(checked.request.body).toEqual(body);
     checked.flush({
       ...preview,
+      // Différent du total de la page : c'est celui de la banque qui doit s'afficher.
+      total: eur('30.51'),
       warnings: [
         { field: 'lines[1].iban', code: 'DUPLICATE_BENEFICIARY', message: 'Même bénéficiaire' },
       ],
@@ -209,7 +226,7 @@ describe('BulkTransferNew', () => {
     backend.expectNone(URL);
     expect(text('h1')).toBe('Vérifiez votre virement groupé');
     expect(document.activeElement).toBe(page.querySelector('h1'));
-    expect(text('dl')).toContain('30,50 € pour 2 lignes, frais : 0,00 €');
+    expect(text('dl')).toContain('30,51 € pour 2 lignes, frais : 0,00 €');
     expect(text('.warning')).toContain('Ligne 2 : Même bénéficiaire');
     expect(page.querySelectorAll('tbody tr')).toHaveLength(2);
 
@@ -223,6 +240,24 @@ describe('BulkTransferNew', () => {
     expect(navigate).toHaveBeenCalledExactlyOnceWith(['/bulk-transfers', 'b1'], {
       replaceUrl: true,
     });
+  });
+
+  it('AC9 should show and send what the bank checked, even if the form changed meanwhile', async () => {
+    await enter();
+    await click('Vérifier');
+    await fill('bulk-source', 'a2');
+    await fill('bulk-amount-1', '999');
+    await answer(`${URL}/preview`, preview);
+    expect(text('dl')).toContain('Quotidien');
+    expect(text('tbody')).toContain('10,50 €');
+    await click('Confirmer le virement groupé');
+    const sent = backend.expectOne(URL);
+    expect(sent.request.body).toMatchObject({
+      sourceAccountId: 'a1',
+      lines: [{ amount: eur('10.5') }, { amount: eur('20') }],
+    });
+    sent.flush(executed);
+    await settle();
   });
 
   it('AC9 should show the errors of the bank on their line, even once lines have moved', async () => {
@@ -264,6 +299,17 @@ describe('BulkTransferNew', () => {
     expect(text('h1')).toBe('Vérifiez votre virement groupé');
   });
 
+  it('AC9 should ask the bank again about an IBAN it refused', async () => {
+    await enter();
+    await click('Vérifier');
+    const errors = [{ field: 'lines[0].iban', code: 'ACCOUNT_NOT_ACTIVE', message: 'x' }];
+    await answer(`${URL}/preview`, { ...preview, errors });
+    expect(text('#bulk-iban-error-1')).toContain("n'est plus actif");
+    await click('Vérifier');
+    await answer(`${URL}/preview`, preview);
+    expect(text('h1')).toBe('Vérifiez votre virement groupé');
+  });
+
   it('AC9 should come back to the table when a line is refused at the last moment', async () => {
     await review();
     await click('Confirmer le virement groupé');
@@ -290,7 +336,7 @@ describe('BulkTransferNew', () => {
     await enter();
     await click('Vérifier');
     await answer(`${URL}/preview`, null, 503);
-    expect(text('[role=alert]')).toContain('vous pouvez réessayer');
+    expect(text('[role=alert]')).toContain('Vous pouvez réessayer');
     expect(button('Vérifier')?.disabled).toBe(false);
   });
 
@@ -306,14 +352,25 @@ describe('BulkTransferNew', () => {
     expect(text('.total')).toContain('3,50 € pour 2 lignes');
   });
 
-  it('AC9 should report the errors of the file before sending anything', async () => {
-    await importFile(`${BOB};1;\n${CAROL};1,005;`);
-    expect(text('[role=status]')).toContain('Ligne 2 : Montant positif attendu');
-    expect(text('#bulk-amount-error-2')).toContain('2 décimales');
+  it('AC9 should report the errors of the file, then import it once corrected', async () => {
+    await fillLine(1, BOB, '1');
+    for (const wrong of ['1,005;', '1;x;y']) {
+      await importFile(`${CAROL};7;\n${BOB};${wrong}`);
+      expect(text('[role=status]')).toContain("Rien n'a été importé");
+      expect(text('[role=status]')).toContain('Ligne 2 :');
+      expect(value('bulk-iban-1')).toBe(BOB);
+      expect(value('bulk-iban-2')).toBe('');
+    }
+    // Chaque bénéficiaire du fichier n'apparaît qu'une fois.
+    await importFile(`${CAROL};7;\n${BOB};1;`);
+    expect(text('.total')).toContain('9,00 € pour 3 lignes');
+  });
 
-    await importFile(`${BOB};1;x\n${BOB},1,x`);
-    expect(text('[role=status]')).toContain("Rien n'a été importé");
-    expect(text('.total')).toContain('2 lignes');
+  it('AC9 should report a file that cannot be read', async () => {
+    const read = vi.spyOn(File.prototype, 'arrayBuffer').mockRejectedValue(new Error('x'));
+    await importFile('x');
+    read.mockRestore();
+    expect(text('[role=status]')).toContain("n'a pas pu être lu");
   });
 
   it('AC9 should refuse more than fifty lines, an empty file and a huge one', async () => {
@@ -326,7 +383,7 @@ describe('BulkTransferNew', () => {
     expect(text('[role=status]')).toContain('trop volumineux');
 
     await importFile(`${BOB};1\n`.repeat(50));
-    expect(text('.total')).toContain('50,00 € pour 50 lignes');
+    expect(text('.total')).toContain('50,00 € pour 50 lignes (maximum atteint)');
     await click('Ajouter une ligne');
     expect(text('.total')).toContain('50 lignes');
   });
@@ -352,6 +409,19 @@ describe('BulkTransferNew', () => {
     await review();
     const first = await send(null, 503);
     expect(text('[role=alert]')).toContain('vous ne serez pas débité deux fois');
+    // Modifier ne change pas la clé, et la page ne doit pas affirmer que rien n'a été débité.
+    await click('Modifier');
+    expect(text('[role=alert]')).toContain('vous ne serez pas débité deux fois');
+    await click('Vérifier');
+    const errors = [{ field: 'lines[1].iban', code: 'BENEFICIARY_NOT_FOUND', message: 'x' }];
+    await answer(`${URL}/preview`, { ...preview, errors });
+    expect(text()).not.toContain("Rien n'a été débité");
+    await click('Vérifier');
+    await answer(`${URL}/preview`, null, 503);
+    expect(text()).not.toContain("Rien n'a été débité");
+    expect(text()).toContain('vous ne serez pas débité deux fois');
+    await click('Vérifier');
+    await answer(`${URL}/preview`, preview);
     expect(await send({ code: 'IDEMPOTENCY_KEY_REUSED' }, 422)).toBe(first);
     expect(text('[role=alert]')).toContain('Vérifiez vos comptes');
     expect(button('Confirmer le virement groupé')).toBeUndefined();
@@ -405,7 +475,7 @@ describe('BulkTransferDetail', () => {
     expect(text('h1')).toBe(title);
     expect(text()).toContain(detail);
     expect(page.querySelectorAll('tbody tr')).toHaveLength(2);
-    const cells = [...page.querySelectorAll('tbody tr:first-child td')].map((td) =>
+    const cells = [...page.querySelectorAll('tbody tr:first-child :is(th, td)')].map((td) =>
       td.textContent?.replace(/\s/g, ' '),
     );
     expect(cells.slice(0, 4)).toEqual(['1', line.ibanMasked, '10,50 €', 'Repas']);

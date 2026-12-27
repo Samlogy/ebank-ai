@@ -47,7 +47,7 @@
       <tbody>
         @for (line of details.lines; track line.lineNo) {
           <tr>
-            <td>{{ line.lineNo }}</td>
+            <th scope="row">{{ line.lineNo }}</th>
             <td>{{ line.ibanMasked }}</td>
             <td class="amount">{{ line.amount | money }}</td>
             <td>{{ line.label }}</td>

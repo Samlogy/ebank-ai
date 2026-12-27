@@ -59,14 +59,23 @@ function failure(message: string | undefined) {
   return message ? { kind: 'invalid', message } : undefined;
 }
 
-/** Somme des montants valides, en centimes entiers : jamais de `number`, pour ne rien arrondir. */
+/** En centimes entiers : jamais de `number`, pour ne rien arrondir. */
+export function centsOf({ amount }: Money): bigint {
+  const [euros, decimals = ''] = amount.split('.');
+  return BigInt(euros + decimals.padEnd(2, '0'));
+}
+
+/** Somme des montants valides. Les autres sont comptés par `invalidAmounts`. */
 export function totalOf(lines: readonly BulkLineModel[]): Money {
   const cents = lines
     .filter(({ amount }) => AMOUNT_PATTERN.test(amount))
-    .map(({ amount }) => toMoney(amount)!.amount.split('.'))
-    .reduce((sum, [euros, decimals = '']) => sum + BigInt(euros + decimals.padEnd(2, '0')), 0n);
+    .reduce((sum, { amount }) => sum + centsOf(toMoney(amount)!), 0n);
   const digits = cents.toString().padStart(3, '0');
   return { amount: `${digits.slice(0, -2)}.${digits.slice(-2)}`, currency: 'EUR' };
+}
+
+export function invalidAmounts(lines: readonly BulkLineModel[]): number {
+  return lines.filter(({ amount }) => amount.trim() && !AMOUNT_PATTERN.test(amount)).length;
 }
 
 /** À appeler avec un formulaire valide. */

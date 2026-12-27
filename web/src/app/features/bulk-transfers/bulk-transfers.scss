@@ -25,6 +25,11 @@ select {
   padding: 0.5rem;
 }
 
+/* Sinon, la barre du total cacherait le champ atteint au clavier. */
+td input {
+  scroll-margin-bottom: 7rem;
+}
+
 form > select,
 form > input {
   max-width: 30rem;

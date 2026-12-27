@@ -17,11 +17,11 @@ describe('parseCsv', () => {
   });
 
   it('AC9 should report every invalid field with its line in the file', () => {
-    const { lines, problems, unreadable } = parseCsv(
+    const { lines, problems } = parseCsv(
       `iban;montant;libellé\n${IBAN};1,005;x\nFR00;-1;${'x'.repeat(141)}`,
     );
-    expect(unreadable).toBe(false);
-    expect(lines).toHaveLength(2);
+    // Rien n'est repris, même la ligne juste : elle serait payée deux fois au prochain import.
+    expect(lines).toEqual([]);
     expect(problems).toHaveLength(4);
     expect(problems[0]).toMatch(/^Ligne 2 : Montant/);
     expect(problems[1]).toMatch(/^Ligne 3 : IBAN/);
@@ -31,10 +31,28 @@ describe('parseCsv', () => {
   it.each([`${IBAN},5,x`, `${IBAN};5;x;y`, `${IBAN};5;"x`, `${IBAN};5;"x"y`])(
     'AC9 should import nothing from a file with another format: %s',
     (row) => {
-      const { lines, problems, unreadable } = parseCsv(`${IBAN};5;x\n${row}`);
-      expect(unreadable).toBe(true);
+      const { lines, problems } = parseCsv(`${IBAN};5;x\n${row}`);
       expect(lines).toEqual([]);
       expect(problems).toEqual(['Ligne 2 : format attendu « iban;montant;libellé ».']);
+    },
+  );
+
+  it.each(['iban;libellé;montant', 'iban', 'iban;montant;libellé;date'])(
+    'AC9 should refuse the columns %s: a label could be paid as an amount',
+    (header) => {
+      const { lines, problems } = parseCsv(`${header}\n${IBAN};12;150,00`);
+      expect(lines).toEqual([]);
+      expect(problems[0]).toContain('colonnes attendues');
+    },
+  );
+
+  it.each(['IBAN;Montant', 'iban; MONTANT ;Libelle;'])(
+    'AC9 should accept the header %s',
+    (header) => {
+      expect(parseCsv(`${header}\n${IBAN};1 200,00 €;x`)).toEqual({
+        lines: [{ iban: IBAN, amount: '1 200,00', label: 'x' }],
+        problems: [],
+      });
     },
   );
 

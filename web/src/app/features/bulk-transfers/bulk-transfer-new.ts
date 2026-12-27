@@ -34,8 +34,10 @@ import {
 } from './bulk-transfer';
 import {
   bulkRules,
+  centsOf,
   emptyBulk,
   emptyLine,
+  invalidAmounts,
   isBlank,
   toBulkRequest,
   totalOf,
@@ -48,8 +50,8 @@ const UNKNOWN_OUTCOME =
   'La réponse de la banque ne nous est pas parvenue. Réessayez sur cette page : vous ne serez pas débité deux fois. ' +
   'Si vous la quittez, vérifiez vos comptes avant de refaire ce virement groupé.';
 
-const PREVIEW_FAILED =
-  "Le virement groupé n'a pas pu être vérifié. Rien n'a été débité : vous pouvez réessayer.";
+/** Sans dire que rien n'a été débité : un envoi précédent a pu passer. */
+const PREVIEW_FAILED = "Le virement groupé n'a pas pu être vérifié. Vous pouvez réessayer.";
 
 /** Saisie ou import CSV, puis récapitulatif contrôlé par la banque. Le résultat a sa propre page. */
 @Component({
@@ -89,6 +91,9 @@ export class BulkTransferNew {
     readonly preview: BulkTransferPreview;
   } | null>(null);
   protected readonly sending = signal(false);
+  /** Un envoi est resté sans réponse. Vrai jusqu'au prochain virement groupé, même si le client modifie. */
+  protected readonly unknownOutcome = signal(false);
+  protected readonly unknownOutcomeMessage = UNKNOWN_OUTCOME;
   protected readonly failure = signal('');
   /** Erreurs qui ne se rattachent à aucun champ du tableau. */
   protected readonly otherErrors = signal<readonly string[]>([]);
@@ -121,9 +126,17 @@ export class BulkTransferNew {
   );
 
   protected readonly total = computed(() => totalOf(this.model().lines));
-  protected readonly sourceName = computed(
-    () => this.sources().find(({ id }) => id === this.model().source)?.name ?? '',
+  protected readonly invalidAmounts = computed(() => invalidAmounts(this.model().lines));
+  /** Compte de la demande vérifiée, et non du formulaire : il a pu changer pendant la vérification. */
+  protected readonly checkedSource = computed(() =>
+    this.sources().find(({ id }) => id === this.review()?.request.sourceAccountId),
   );
+  /** La banque ne contrôle le solde qu'à l'envoi : prévenir évite de ressaisir tout le tableau. */
+  protected readonly overdrawn = computed(() => {
+    const total = this.review()?.preview.total;
+    const balance = this.checkedSource()?.balance;
+    return !!total && !!balance && centsOf(balance) < centsOf(total);
+  });
 
   constructor() {
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
@@ -153,22 +166,29 @@ export class BulkTransferNew {
     this.importReport.set(null);
     if (file.size > MAX_FILE_SIZE) {
       this.importReport.set({
-        summary: 'Rien n’a été importé : ce fichier est trop volumineux.',
+        summary: "Rien n'a été importé : ce fichier est trop volumineux.",
         problems: [],
       });
     } else {
-      this.addImported(decodeCsv(await file.arrayBuffer()));
+      try {
+        this.addImported(decodeCsv(await file.arrayBuffer()));
+      } catch {
+        this.importReport.set({ summary: "Ce fichier n'a pas pu être lu.", problems: [] });
+      }
     }
     // Sinon, choisir à nouveau le même fichier après l'avoir corrigé ne déclencherait rien.
     input.value = '';
   }
 
   private addImported(text: string): void {
-    const { lines, problems, unreadable } = parseCsv(text);
+    const { lines, problems } = parseCsv(text);
     const kept = this.model().lines.filter((line) => !isBlank(line));
     const all = [...kept, ...lines];
-    if (unreadable) {
-      this.importReport.set({ summary: "Rien n'a été importé. Corrigez le fichier :", problems });
+    if (problems.length) {
+      this.importReport.set({
+        summary: "Rien n'a été importé. Corrigez le fichier, puis importez-le à nouveau :",
+        problems,
+      });
     } else if (lines.length === 0) {
       this.importReport.set({ summary: 'Ce fichier ne contient aucune ligne.', problems: [] });
     } else if (all.length > MAX_LINES) {
@@ -181,15 +201,7 @@ export class BulkTransferNew {
         all.push(emptyLine());
       }
       this.model.update((model) => ({ ...model, lines: all }));
-      this.importReport.set({
-        summary:
-          `Lignes importées : ${lines.length}.` +
-          (problems.length ? ' À corriger dans le tableau (numéros de ligne du fichier) :' : ''),
-        problems,
-      });
-      if (problems.length) {
-        this.form.lines().markAsTouched();
-      }
+      this.importReport.set({ summary: `Lignes importées : ${lines.length}.`, problems: [] });
     }
   }
 
@@ -201,7 +213,11 @@ export class BulkTransferNew {
       (error: unknown) => ({ error }),
     );
     if ('error' in outcome) {
-      this.failure.set(refusalOf(outcome.error) ?? PREVIEW_FAILED);
+      this.failure.set(
+        accessDenied(outcome.error) ??
+          refusalMessage(problemOf(outcome.error)?.code) ??
+          PREVIEW_FAILED,
+      );
     } else if (outcome.errors.length) {
       this.showErrors(request, outcome.errors);
     } else {
@@ -245,17 +261,28 @@ export class BulkTransferNew {
       return;
     }
     this.keyReused.set(problem?.code === IDEMPOTENCY_KEY_REUSED);
-    this.failure.set(refusalOf(outcome.error) ?? UNKNOWN_OUTCOME);
+    const refusal = refusalOf(outcome.error);
+    this.failure.set(refusal ?? '');
+    if (!refusal) {
+      this.unknownOutcome.set(true);
+    }
   }
 
   /** Autre virement, donc autre clé. */
   protected startOver(): void {
     this.idempotencyKey = crypto.randomUUID();
     this.keyReused.set(false);
+    this.unknownOutcome.set(false);
+    this.forgetRefusals();
     this.importReport.set(null);
     this.form().reset(emptyBulk());
     this.accounts.reload();
     this.edit();
+  }
+
+  /** Avant chaque vérification : un compte refusé a pu être débloqué, seule la banque le sait. */
+  protected forgetRefusals(): void {
+    this.refusedIbans.set({ source: '', reasons: new Map() });
   }
 
   /** Les erreurs d'IBAN vont sur leur ligne ; la page contrôle déjà le reste comme la banque. */
@@ -273,7 +300,11 @@ export class BulkTransferNew {
     }
     this.refusedIbans.set({ source: request.sourceAccountId, reasons });
     this.otherErrors.set(others);
-    this.failure.set("Rien n'a été débité : corrigez les lignes signalées.");
+    this.failure.set(
+      this.unknownOutcome()
+        ? 'Corrigez les lignes signalées.'
+        : "Rien n'a été débité : corrigez les lignes signalées.",
+    );
     if (reasons.size) {
       afterNextRender(() => this.focusFirstError(), { injector: this.injector });
     }

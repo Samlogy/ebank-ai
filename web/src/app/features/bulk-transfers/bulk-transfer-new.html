@@ -2,6 +2,9 @@
   {{ review() ? 'Vérifiez votre virement groupé' : 'Faire un virement groupé' }}
 </h1>
 
+@if (unknownOutcome() && !keyReused()) {
+  <p role="alert">{{ unknownOutcomeMessage }}</p>
+}
 @if (failure()) {
   <div role="alert">
     <p>{{ failure() }}</p>
@@ -21,7 +24,7 @@
 } @else if (review(); as checked) {
   <dl>
     <dt>De</dt>
-    <dd>{{ sourceName() }}</dd>
+    <dd>{{ checkedSource()?.name }}</dd>
     @if (checked.request.label) {
       <dt>Libellé, visible par tous les bénéficiaires</dt>
       <dd>{{ checked.request.label }}</dd>
@@ -32,6 +35,12 @@
       {{ checked.request.lines.length }} lignes, frais : {{ checked.preview.fees | money }}
     </dd>
   </dl>
+  @if (overdrawn()) {
+    <p class="warning">
+      Le solde de ce compte est inférieur au total : la banque refusera sans doute ce virement
+      groupé.
+    </p>
+  }
   @if (checked.preview.warnings.length) {
     <div class="warning">
       <p>À vérifier avant de confirmer :</p>
@@ -55,7 +64,7 @@
       <tbody>
         @for (line of checked.request.lines; track $index) {
           <tr>
-            <td>{{ $index + 1 }}</td>
+            <th scope="row">{{ $index + 1 }}</th>
             <td>{{ line.iban }}</td>
             <td class="amount">{{ line.amount | money }}</td>
             <td>{{ line.label }}</td>
@@ -124,7 +133,8 @@
       (change)="importCsv(csv)"
     />
     <p class="hint" id="bulk-csv-hint">
-      Une ligne par bénéficiaire : iban;montant;libellé. Les lignes s'ajoutent au tableau.
+      Une ligne par bénéficiaire : iban;montant;libellé. Les lignes s'ajoutent au tableau, sauf si
+      le fichier contient une erreur.
     </p>
     <div role="status">
       @if (importReport(); as report) {
@@ -163,7 +173,7 @@
           @for (line of form.lines; track line) {
             @let no = $index + 1;
             <tr>
-              <td>{{ no }}</td>
+              <th scope="row">{{ no }}</th>
               @let iban = line.iban();
               @let ibanInvalid = iban.touched() && iban.invalid();
               <td>
@@ -240,6 +250,12 @@
     <div class="total">
       <p>
         Total : <strong>{{ total() | money }}</strong> pour {{ form.lines.length }} lignes
+        @if (invalidAmounts(); as count) {
+          <span class="error">(sans {{ count }} montant{{ count > 1 ? 's' : '' }} à corriger)</span>
+        }
+        @if (form.lines.length >= maxLines) {
+          (maximum atteint)
+        }
       </p>
       <button
         #add
@@ -249,7 +265,9 @@
       >
         Ajouter une ligne
       </button>
-      <button type="submit" [disabled]="form().submitting()">Vérifier</button>
+      <button type="submit" [disabled]="form().submitting()" (click)="forgetRefusals()">
+        Vérifier
+      </button>
     </div>
   </form>
 }
