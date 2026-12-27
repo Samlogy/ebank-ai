@@ -196,6 +196,34 @@ class TransactionsIntegrationTest {
                 "IN:Compte courant");
     }
 
+    /** SPEC-006 : une ligne pour le client débité, une par bénéficiaire, même avec deux crédits sur le même compte. */
+    @Test
+    void AC1_shouldShowABulkTransferAsOneDebitAndOneCreditPerBeneficiary() {
+        fund("1000");
+        UUID mine = ledgerAccount(account);
+        UUID theirs = ledgerAccount(other);
+        UUID third = pocketOf(alice, account);
+        UUID bulk = ledger.post(new NewJournalEntry(JournalEntryType.TRANSFER, NewJournalEntry.BULK_TRANSFER,
+                UUID.randomUUID(), "Voyage", List.of(line(mine, "-60"), line(theirs, "10"), line(theirs, "20"),
+                        line(third, "30")), Map.of()));
+        awaitLines(bulk, 3);
+        assertThat(labels(bulk)).containsExactlyInAnyOrder("OUT:60:Virement groupé (3):Plusieurs comptes",
+                "IN:30:Voyage:Alice Martin", "IN:30:Voyage:Compte courant");
+
+        UUID reversal = ledger.reverse(bulk);
+        awaitLines(reversal, 3);
+        assertThat(labels(reversal)).containsExactlyInAnyOrder(
+                "IN:60:Annulation : Virement groupé (3):Plusieurs comptes",
+                "OUT:30:Annulation : Voyage:Alice Martin", "OUT:30:Annulation : Voyage:Compte courant");
+    }
+
+    private List<String> labels(UUID entry) {
+        return jdbc.sql("""
+                        select direction || ':' || trunc(amount) || ':' || label || ':' || counterparty_name
+                        from transactions.transaction_view where ledger_entry_id = ?""")
+                .param(entry).query(String.class).list();
+    }
+
     @Test
     void AC1_shouldNotBlockTheHistoryOnALongOrMissingName() {
         fund("100");

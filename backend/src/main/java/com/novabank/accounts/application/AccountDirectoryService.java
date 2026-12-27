@@ -67,6 +67,14 @@ class AccountDirectoryService implements AccountDirectory {
 
     @Override
     @Transactional(readOnly = true)
+    public Map<String, PayableAccount> findByIbans(Set<String> ibans) {
+        return accounts.findByIbanInAndStatusNot(ibans, AccountStatus.CLOSED).stream()
+                .collect(Collectors.toMap(account -> account.iban().value(),
+                        account -> payable(account, account.iban().masked())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean isActive(UUID ledgerAccountId) {
         return check(ledgerAccountId, account -> account.status() == AccountStatus.ACTIVE);
     }

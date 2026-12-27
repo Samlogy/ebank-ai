@@ -23,6 +23,9 @@ public interface AccountDirectory {
     /** Compte de n'importe quel client, sauf s'il est clôturé. */
     Optional<PayableAccount> findByIban(String iban);
 
+    /** Comme {@link #findByIban}, en une requête. Un IBAN inconnu est absent du résultat. */
+    Map<String, PayableAccount> findByIbans(Set<String> ibans);
+
     /** Peut être débité. */
     boolean isActive(UUID ledgerAccountId);
 
