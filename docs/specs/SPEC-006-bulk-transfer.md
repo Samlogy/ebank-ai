@@ -2,12 +2,12 @@
 
 | Champ | Valeur |
 |---|---|
-| Statut | Ready |
+| Statut | In Progress |
 | Module(s) | `payments`, `ledger` |
 | Phase / semaine | Phase 1 / S3 |
 | Implémenté par | Mixte : 🧠 logique d'exécution (`payments/application`), Claude : API, validation, UI, tests |
 | Dépend de | SPEC-004, SPEC-005 |
-| ADR liés | 0005 (à écrire) |
+| ADR liés | [0005](../adr/0005-bulk-transfer-all-or-nothing.md), [0012](../adr/0012-pessimistic-ledger-locking.md) |
 
 ## 1. Contexte et objectif
 Envoyer de l'argent à plusieurs bénéficiaires en une opération (ex. rembourser 5 amis après un voyage).
@@ -32,7 +32,13 @@ Décision clé : **tout ou rien** ou **exécution partielle** ? → à trancher 
 ```yaml
 paths:
   /api/v1/bulk-transfers/preview:
-    post: { summary: Validation sans exécution }
+    post:
+      summary: Validation sans exécution (même corps que la création)
+      responses:
+        "200": { description: "total, fees, warnings[], errors[] ; une ligne invalide n'est pas une erreur HTTP" }
+        "400": { description: "Corps invalide, moins de 2 ou plus de 50 lignes" }
+        "404": { description: "ACCOUNT_NOT_FOUND" }
+        "422": { description: "ACCOUNT_NOT_ACTIVE" }
   /api/v1/bulk-transfers:
     post:
       parameters:
@@ -55,23 +61,42 @@ paths:
                       iban:   { type: string }
                       amount: { $ref: "#/components/schemas/Money" }
                       label:  { type: string, maxLength: 140 }
-  /api/v1/bulk-transfers/{bulkId}:
+      responses:
+        "201": { description: "EXECUTED, ou REJECTED faute de solde" }
+        "400": { description: "Corps invalide, moins de 2 ou plus de 50 lignes, Idempotency-Key absente" }
+        "401": { description: "STEP_UP_REQUIRED : lot PENDING_SCA, son identifiant dans bulkTransferId" }
+        "404": { description: "ACCOUNT_NOT_FOUND" }
+        "422": { description: "INVALID_LINES (détail dans errors[]), DAILY_LIMIT_EXCEEDED, ACCOUNT_NOT_ACTIVE ou IDEMPOTENCY_KEY_REUSED" }
+  /api/v1/bulk-transfers/{bulkTransferId}:
     get: { summary: Statut global + statut par ligne }
-  /api/v1/bulk-transfers/{bulkId}/confirm:
-    post: { summary: Confirmation après SCA }
+  /api/v1/bulk-transfers/{bulkTransferId}/confirm:
+    post:
+      summary: Confirmation après SCA
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "EXECUTED, REJECTED ou EXPIRED" }
+        "401": { description: "Step-up toujours requis" }
+        "404": { description: "BULK_TRANSFER_NOT_FOUND" }
 ```
 
 ## 5. Modèle de données
-Schéma `payments` : `bulk_transfer(id, customer_id, source_ledger_account_id, total_amount, currency, label, status, line_count, journal_entry_id, created_at, executed_at, version)`,
+Schéma `payments` : `bulk_transfer(id, customer_id, source_ledger_account_id, total_amount, currency, label, status, rejection_code, line_count, journal_entry_id, created_at, executed_at, version)`,
 `bulk_transfer_line(id, bulk_transfer_id FK, line_no, target_ledger_account_id, iban_masked, amount, label, status, error_code)`.
 
 ## 6. Événements
-`BulkTransferExecuted` (avec lignes), `BulkTransferRejected` → `notifications`, `audit`. Le ledger publie un seul `LedgerEntryPosted` → `transactions` crée 1 ligne débit (total, libellé « Virement groupé (N) ») + 1 ligne crédit par bénéficiaire.
+`BulkTransferExecuted` (avec lignes), `BulkTransferRejected` → `notifications`, `audit`.
+Comme pour SPEC-004, `BulkTransferPendingSca`, `BulkTransferExpired` et `BulkTransferRefused` (demande ou prévisualisation refusée, avec le nombre d'IBAN inconnus) → `audit`. Le ledger publie un seul `LedgerEntryPosted` → `transactions` crée 1 ligne débit (total, libellé « Virement groupé (N) ») + 1 ligne crédit par bénéficiaire.
 
 ## 7. Règles métier et cas limites
-- Verrouillage : uniquement le compte source (les crédits n'ont pas besoin de verrou de solde).
+- Verrouillage : tous les comptes de l'écriture, triés par ID (ADR-0012). Ne verrouiller que la source ne suffit pas : un crédit met à jour le solde du bénéficiaire, et deux lots croisés pourraient se bloquer.
 - Un bénéficiaire peut être soi-même (autre compte) : autorisé.
 - Lignes au-delà de 2 décimales : erreur de la ligne, pas arrondi silencieux.
+- **Codes par ligne** : `BENEFICIARY_NOT_FOUND`, `SAME_ACCOUNT`, `ACCOUNT_NOT_ACTIVE` (compte du client seulement), `INVALID_AMOUNT`, `TOO_MANY_DECIMALS` ; avertissement `DUPLICATE_BENEFICIARY`. Les chemins comptent à partir de 0 (`lines[0]`), `lineNo` à partir de 1.
+- **Libellés** : le bénéficiaire voit le libellé du lot. Celui de la ligne reste visible par l'émetteur seulement.
+- **Historique** : deux lignes vers le même compte y donnent un seul crédit, de leur somme.
+- **Confirmation** : source, bénéficiaires, plafond et solde sont contrôlés à nouveau. Si un bénéficiaire a été clôturé, tout le lot est `REJECTED` et `errorCode` désigne sa ligne.
+- Expiration, idempotence et réponses rejouées : mêmes règles que SPEC-004 §7.
 
 ## 8. Exigences non fonctionnelles
 Test de charge : 20 lots concurrents de 50 lignes sur le même compte source — aucun solde négatif, aucun deadlock.

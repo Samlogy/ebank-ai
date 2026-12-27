@@ -2,7 +2,7 @@
 
 | Champ | Valeur |
 |---|---|
-| Statut | In Review |
+| Statut | Done |
 | Module(s) | `transactions` (nouveau module de lecture), `ledger` (publication d'événement) |
 | Phase / semaine | Phase 1 / S3 |
 | Implémenté par | Claude |
